@@ -400,7 +400,7 @@ export default function ServiceDetails() {
           max={max}
           disabled={disabled}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
         />
         <p className="mt-1 text-xs text-secondary-light">{hint}</p>
       </div>
@@ -461,12 +461,12 @@ export default function ServiceDetails() {
               <input
                 value={form?.name || ""}
                 onChange={(e) => setForm((p) => (p ? { ...p, name: e.target.value } : p))}
-                className="w-full p-2 rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
               />
               <input
                 value={form?.url || ""}
                 onChange={(e) => setForm((p) => (p ? { ...p, url: e.target.value } : p))}
-                className="w-full p-2 rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
               />
             </div>
           )}
@@ -647,7 +647,7 @@ export default function ServiceDetails() {
                   type="datetime-local"
                   value={maintForm.start_at}
                   onChange={(e) => setMaintForm((p) => ({ ...p, start_at: e.target.value }))}
-                  className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
                 />
               </div>
               <div>
@@ -656,7 +656,7 @@ export default function ServiceDetails() {
                   type="datetime-local"
                   value={maintForm.end_at}
                   onChange={(e) => setMaintForm((p) => ({ ...p, end_at: e.target.value }))}
-                  className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
                 />
               </div>
             </div>
@@ -664,7 +664,7 @@ export default function ServiceDetails() {
               value={maintForm.reason}
               onChange={(e) => setMaintForm((p) => ({ ...p, reason: e.target.value }))}
               placeholder="Reason (optional)"
-              className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+              className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
             <div className="flex justify-end">
               <button
@@ -757,7 +757,7 @@ export default function ServiceDetails() {
                 <select
                   value={configForm.method}
                   onChange={(e) => setConfigForm((p) => ({ ...p, method: e.target.value }))}
-                  className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
                 >
                   {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => (
                     <option key={m} value={m}>{m}</option>
@@ -772,7 +772,7 @@ export default function ServiceDetails() {
                   value={configForm.expected_codes_str}
                   onChange={(e) => setConfigForm((p) => ({ ...p, expected_codes_str: e.target.value }))}
                   placeholder="200, 201 (empty = 2xx)"
-                  className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
                 />
               </div>
             </div>
@@ -785,7 +785,7 @@ export default function ServiceDetails() {
                 value={configForm.keyword}
                 onChange={(e) => setConfigForm((p) => ({ ...p, keyword: e.target.value }))}
                 placeholder='Response must contain this text (e.g. "status":"ok")'
-                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
               />
             </div>
 
@@ -798,7 +798,7 @@ export default function ServiceDetails() {
                 onChange={(e) => setConfigForm((p) => ({ ...p, headers_str: e.target.value }))}
                 placeholder={'{\n  "Authorization": "Bearer token"\n}'}
                 rows={3}
-                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
+                className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
               />
             </div>
 
@@ -811,7 +811,7 @@ export default function ServiceDetails() {
                 onChange={(e) => setConfigForm((p) => ({ ...p, request_body: e.target.value }))}
                 placeholder='{"key": "value"}'
                 rows={3}
-                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
+                className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
               />
             </div>
           </div>

@@ -1,0 +1,109 @@
+import { useNavigate } from "react-router-dom";
+
+type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
+
+interface Service {
+  id: number;
+  name: string;
+  url: string;
+  status: ServiceStatus;
+  latency?: number | null;
+  lastCheck?: string | null;
+  tags?: string[];
+  ssl_expires_at?: string | null;
+}
+
+const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
+  UP: {
+    dot: "bg-success animate-pulse",
+    badge: "bg-success/10 text-success",
+    label: "UP",
+  },
+  DOWN: {
+    dot: "bg-error",
+    badge: "bg-error/10 text-error",
+    label: "DOWN",
+  },
+  DEGRADED: {
+    dot: "bg-warning animate-pulse [animation-duration:2s]",
+    badge: "bg-warning/10 text-warning",
+    label: "DEGRADED",
+  },
+  PAUSED: {
+    dot: "bg-neutral-medium",
+    badge: "bg-neutral-light text-secondary-light",
+    label: "PAUSED",
+  },
+  MAINTENANCE: {
+    dot: "bg-blue-400",
+    badge: "bg-blue-500/15 text-blue-500",
+    label: "MAINTENANCE",
+  },
+};
+
+function SslBadge({ ssl_expires_at }: { ssl_expires_at?: string | null }) {
+  if (!ssl_expires_at) return null;
+  const days = Math.ceil((new Date(ssl_expires_at).getTime() - Date.now()) / 86400000);
+  if (days > 30) return null;
+  const color = days <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning";
+  return (
+    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${color}`}>
+      SSL {days}d
+    </span>
+  );
+}
+
+export default function ServiceCard({ service }: { service: Service }) {
+  const navigate = useNavigate();
+  const cfg = statusConfig[service.status] ?? statusConfig.PAUSED;
+
+  const latency = service.latency != null ? `${service.latency}ms` : "—";
+  const lastCheck = service.lastCheck
+    ? new Date(service.lastCheck).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    : "—";
+
+  return (
+    <div
+      onClick={() => navigate(`/service-details/${service.id}`)}
+      className="group relative rounded-2xl p-5 bg-surface border border-neutral-medium shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1"
+    >
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-semibold text-sm text-secondary truncate pr-2">{service.name}</h2>
+        <span className={`w-2.5 h-2.5 flex-shrink-0 rounded-full ${cfg.dot}`} />
+      </div>
+
+      <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cfg.badge}`}>
+          {cfg.label}
+        </span>
+        <SslBadge ssl_expires_at={service.ssl_expires_at} />
+      </div>
+
+      {service.tags && service.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 mb-3">
+          {service.tags.slice(0, 3).map((tag) => (
+            <span key={tag} className="px-1.5 py-0.5 rounded text-xs bg-primary/10 text-primary">
+              {tag}
+            </span>
+          ))}
+          {service.tags.length > 3 && (
+            <span className="text-xs text-secondary-light">+{service.tags.length - 3}</span>
+          )}
+        </div>
+      )}
+
+      <div className="text-xs text-secondary-light space-y-1">
+        <p>
+          <span className="text-secondary block">Endpoint</span>
+          <span className="break-all">{service.url || "—"}</span>
+        </p>
+        <p>Latency: {latency}</p>
+        <p>Last check: {lastCheck}</p>
+      </div>
+
+      <div className="absolute inset-0 bg-surface/80 backdrop-blur-sm rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300">
+        <span className="text-sm text-primary font-medium">View details →</span>
+      </div>
+    </div>
+  );
+}

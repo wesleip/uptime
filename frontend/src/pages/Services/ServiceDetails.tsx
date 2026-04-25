@@ -1,0 +1,994 @@
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  Edit,
+  Delete,
+  Resumed,
+  ServiceResumed,
+  ServicePaused,
+  Start,
+  Down,
+  Up,
+  Stop,
+} from "../../components/icons/StatusIcons";
+import api from "../../services/api";
+import { useTheme } from "../../contexts/ThemeContext";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+
+type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
+type SaveState = "idle" | "saving" | "saved" | "error";
+type UptimePeriod = "24h" | "7d" | "30d" | "all";
+
+interface Service {
+  id: number;
+  name: string;
+  url: string;
+  status: ServiceStatus;
+  latency?: number | null;
+  lastCheck?: string | null;
+  tags?: string[];
+  ssl_expires_at?: string | null;
+  method?: string;
+}
+
+interface Metric {
+  status: ServiceStatus;
+  latency: number | null;
+  timestamp: string;
+}
+
+interface Summary {
+  uptime: number;
+  totalChecks: number;
+  downChecks: number;
+  periods?: { "24h": number; "7d": number; "30d": number };
+}
+
+interface ServiceConfig {
+  check_interval: number | null;
+  timeout: number | null;
+  max_retries: number | null;
+  up_latency: number | null;
+  degraded_latency: number | null;
+  method: string;
+  expected_status_codes: number[];
+  keyword: string | null;
+  request_headers: Record<string, string>;
+  request_body: string | null;
+  effective: {
+    check_interval: number;
+    timeout: number;
+    max_retries: number;
+    up_latency: number;
+    degraded_latency: number;
+  };
+}
+
+interface ConfigForm {
+  check_interval: number | null;
+  timeout: number | null;
+  max_retries: number | null;
+  up_latency: number | null;
+  degraded_latency: number | null;
+  method: string;
+  expected_codes_str: string;
+  keyword: string;
+  headers_str: string;
+  request_body: string;
+}
+
+interface MaintenanceWindow {
+  id: number;
+  service_id: number;
+  start_at: string;
+  end_at: string;
+  reason: string;
+  created_at: string;
+  active: boolean;
+}
+
+export default function ServiceDetails() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [service, setService] = useState<Service | null>(null);
+  const [form, setForm] = useState<Service | null>(null);
+  const [metrics, setMetrics] = useState<Metric[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [activePeriod, setActivePeriod] = useState<UptimePeriod>("all");
+
+  const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(false);
+  const [loading, setLoading] = useState(true);
+
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const [config, setConfig] = useState<ServiceConfig | null>(null);
+  const [configOverride, setConfigOverride] = useState(false);
+  const [configForm, setConfigForm] = useState<ConfigForm>({
+    check_interval: null,
+    timeout: null,
+    max_retries: null,
+    up_latency: null,
+    degraded_latency: null,
+    method: "GET",
+    expected_codes_str: "",
+    keyword: "",
+    headers_str: "",
+    request_body: "",
+  });
+  const [configSave, setConfigSave] = useState<SaveState>("idle");
+
+  const [maintenance, setMaintenance] = useState<MaintenanceWindow[]>([]);
+  const [showMaintForm, setShowMaintForm] = useState(false);
+  const [maintForm, setMaintForm] = useState({ start_at: "", end_at: "", reason: "" });
+  const [maintSaving, setMaintSaving] = useState(false);
+
+  const { dark } = useTheme();
+  const isPaused = service?.status === "PAUSED";
+
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+  }, [isEditing]);
+
+  const loadAll = useCallback(async () => {
+    if (!id) return;
+    try {
+      const [serviceRes, metricsRes, summaryRes, eventsRes] = await Promise.all([
+        api.get(`/api/v1/services/${id}`),
+        api.get(`/api/v1/services/${id}/metrics`),
+        api.get(`/api/v1/services/${id}/summary`),
+        api.get(`/api/v1/services/${id}/events`),
+      ]);
+
+      setService(serviceRes.data);
+      if (!isEditingRef.current) {
+        setForm(serviceRes.data);
+      }
+      setMetrics(metricsRes.data.checks || []);
+      setSummary(summaryRes.data);
+      setEvents(eventsRes.data.events || []);
+      setLoading(false);
+    } catch (error) {
+      console.error("Erro ao carregar dados:", error);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    api.get<ServiceConfig>(`/api/v1/services/${id}/config`).then((r) => {
+      setConfig(r.data);
+      const hasOverride = [
+        r.data.check_interval,
+        r.data.timeout,
+        r.data.max_retries,
+        r.data.up_latency,
+        r.data.degraded_latency,
+      ].some((v) => v !== null);
+      setConfigOverride(hasOverride);
+      setConfigForm({
+        check_interval: r.data.check_interval ?? r.data.effective.check_interval,
+        timeout: r.data.timeout ?? r.data.effective.timeout,
+        max_retries: r.data.max_retries ?? r.data.effective.max_retries,
+        up_latency: r.data.up_latency ?? r.data.effective.up_latency,
+        degraded_latency: r.data.degraded_latency ?? r.data.effective.degraded_latency,
+        method: r.data.method || "GET",
+        expected_codes_str: (r.data.expected_status_codes || []).join(", "),
+        keyword: r.data.keyword || "",
+        headers_str:
+          r.data.request_headers && Object.keys(r.data.request_headers).length > 0
+            ? JSON.stringify(r.data.request_headers, null, 2)
+            : "",
+        request_body: r.data.request_body || "",
+      });
+    });
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    api.get(`/api/v1/services/${id}/maintenance`).then((r) => {
+      setMaintenance(r.data.windows || []);
+    });
+  }, [id]);
+
+  useEffect(() => {
+    loadAll();
+    const interval = setInterval(loadAll, 5000);
+    return () => clearInterval(interval);
+  }, [loadAll]);
+
+  async function handlePause() {
+    if (!service) return;
+    await api.post(`/api/v1/services/${service.id}/pause`);
+    await loadAll();
+  }
+
+  async function handleResume() {
+    if (!service) return;
+    await api.post(`/api/v1/services/${service.id}/resume`);
+    await loadAll();
+  }
+
+  async function handleDelete() {
+    if (!service) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/v1/services/${service.id}`);
+      navigate("/list-services");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleSave() {
+    if (!form) return;
+    const { id: svcId, ...payload } = form;
+    const res = await api.put(`/api/v1/services/${svcId}`, payload);
+    setService(res.data);
+    setForm(res.data);
+    setIsEditing(false);
+  }
+
+  async function handleSaveConfig() {
+    if (!id) return;
+    setConfigSave("saving");
+    try {
+      let request_headers: Record<string, string> = {};
+      if (configForm.headers_str.trim()) {
+        try {
+          request_headers = JSON.parse(configForm.headers_str);
+        } catch {
+          // ignore invalid JSON
+        }
+      }
+
+      const expected_status_codes = configForm.expected_codes_str
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !isNaN(n));
+
+      const payload = {
+        check_interval: configOverride ? configForm.check_interval : null,
+        timeout: configOverride ? configForm.timeout : null,
+        max_retries: configOverride ? configForm.max_retries : null,
+        up_latency: configOverride ? configForm.up_latency : null,
+        degraded_latency: configOverride ? configForm.degraded_latency : null,
+        method: configForm.method,
+        expected_status_codes,
+        keyword: configForm.keyword || null,
+        request_headers,
+        request_body: configForm.request_body || null,
+      };
+
+      await api.put(`/api/v1/services/${id}/config`, payload);
+      const updated = await api.get<ServiceConfig>(`/api/v1/services/${id}/config`);
+      setConfig(updated.data);
+      setConfigSave("saved");
+      setTimeout(() => setConfigSave("idle"), 2000);
+    } catch {
+      setConfigSave("error");
+      setTimeout(() => setConfigSave("idle"), 2500);
+    }
+  }
+
+  function handleToggleOverride(enabled: boolean) {
+    setConfigOverride(enabled);
+    if (enabled && config) {
+      setConfigForm((prev) => ({
+        ...prev,
+        check_interval: config.effective.check_interval,
+        timeout: config.effective.timeout,
+        max_retries: config.effective.max_retries,
+        up_latency: config.effective.up_latency,
+        degraded_latency: config.effective.degraded_latency,
+      }));
+    }
+  }
+
+  function setTimingField(key: keyof Pick<ConfigForm, "check_interval" | "timeout" | "max_retries" | "up_latency" | "degraded_latency">, value: number) {
+    setConfigForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function handleCreateMaintenance() {
+    if (!id || !maintForm.start_at || !maintForm.end_at) return;
+    setMaintSaving(true);
+    try {
+      await api.post(`/api/v1/services/${id}/maintenance`, maintForm);
+      const r = await api.get(`/api/v1/services/${id}/maintenance`);
+      setMaintenance(r.data.windows || []);
+      setShowMaintForm(false);
+      setMaintForm({ start_at: "", end_at: "", reason: "" });
+    } finally {
+      setMaintSaving(false);
+    }
+  }
+
+  async function handleDeleteMaintenance(windowId: number) {
+    if (!id) return;
+    await api.delete(`/api/v1/services/${id}/maintenance/${windowId}`);
+    setMaintenance((prev) => prev.filter((w) => w.id !== windowId));
+  }
+
+  const chartData = isPaused
+    ? []
+    : metrics.map((m) => ({
+        time: new Date(m.timestamp).toLocaleTimeString(),
+        latency: m.latency ?? 0,
+      }));
+
+  const latency = service?.latency != null ? `${service.latency}ms` : "—";
+
+  const lastCheck = service?.lastCheck
+    ? new Date(service.lastCheck).toLocaleTimeString()
+    : "—";
+
+  const formatDate = (date?: string | null) => {
+    if (!date) return "—";
+    const safeDate =
+      date.endsWith("Z") || date.includes("+") ? new Date(date) : new Date(date + "Z");
+    return new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "America/Sao_Paulo",
+    }).format(safeDate);
+  };
+
+  const sslDaysLeft = (() => {
+    if (!service?.ssl_expires_at) return null;
+    return Math.ceil(
+      (new Date(service.ssl_expires_at).getTime() - Date.now()) / 86400000
+    );
+  })();
+
+  const periodUptime = (() => {
+    if (!summary) return null;
+    if (activePeriod === "all") return summary.uptime;
+    return summary.periods?.[activePeriod] ?? summary.uptime;
+  })();
+
+  const mapEvent = (event: any) => {
+    switch (event.type) {
+      case "STARTED":
+        return { label: "Monitoring started", icon: <Start /> };
+      case "PAUSED":
+        return { label: "Monitoring paused", icon: <Stop /> };
+      case "RESUMED":
+        return { label: "Monitoring resumed", icon: <Resumed /> };
+      case "MAINTENANCE":
+        return { label: "Entered maintenance window", icon: <Stop className="w-5 h-5 text-blue-400" /> };
+      case "DOWN":
+        return { label: "Service went DOWN", icon: <Down /> };
+      case "UP":
+        return {
+          label: event.metadata?.duration
+            ? `Recovered after ${Math.round(event.metadata.duration / 60)} min`
+            : "Service recovered",
+          icon: <Up />,
+        };
+      default:
+        return null;
+    }
+  };
+
+  function ConfigField({
+    label, unit, hint, value, disabled, min, max, onChange,
+  }: {
+    label: string; unit: string; hint: string;
+    value: number; disabled: boolean;
+    min: number; max: number;
+    onChange: (v: number) => void;
+  }) {
+    return (
+      <div>
+        <div className="flex items-baseline gap-1 mb-1">
+          <span className="text-xs font-medium text-secondary">{label}</span>
+          <span className="text-xs text-secondary-light">({unit})</span>
+        </div>
+        <input
+          type="number"
+          value={value}
+          min={min}
+          max={max}
+          disabled={disabled}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+        />
+        <p className="mt-1 text-xs text-secondary-light">{hint}</p>
+      </div>
+    );
+  }
+
+  const statusColorMap: Record<string, string> = {
+    UP: "text-green-500",
+    DOWN: "text-red-500",
+    DEGRADED: "text-yellow-500",
+    PAUSED: "text-gray-500",
+    MAINTENANCE: "text-blue-500",
+  };
+
+  if (loading && !service) {
+    return <div className="p-6 text-secondary-light">Loading service...</div>;
+  }
+
+  if (!service) {
+    return (
+      <div className="p-6 text-secondary-light">
+        Serviço não encontrado.
+        <button onClick={() => navigate("/list-services")} className="block mt-4 text-primary underline">
+          Voltar
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* HEADER */}
+      <div className="flex items-start justify-between">
+        <div className="flex-1 min-w-0">
+          {!isEditing ? (
+            <>
+              <h1 className="text-xl font-semibold text-secondary">{service.name}</h1>
+              <p className="text-sm text-secondary-light">{service.url}</p>
+
+              {service.tags && service.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {service.tags.map((tag) => (
+                    <span key={tag} className="px-2 py-0.5 rounded text-xs bg-primary/10 text-primary">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {isPaused && (
+                <span className="inline-block mt-2 px-2 py-1 text-xs rounded-md bg-warning/10 text-warning">
+                  Monitoring paused
+                </span>
+              )}
+            </>
+          ) : (
+            <div className="space-y-2">
+              <input
+                value={form?.name || ""}
+                onChange={(e) => setForm((p) => (p ? { ...p, name: e.target.value } : p))}
+                className="w-full p-2 rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+              <input
+                value={form?.url || ""}
+                onChange={(e) => setForm((p) => (p ? { ...p, url: e.target.value } : p))}
+                className="w-full p-2 rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-2 ml-4">
+          <button
+            onClick={() => setIsEditing((p) => !p)}
+            className="p-2 rounded-lg bg-neutral-light border border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium transition-colors"
+          >
+            <Edit />
+          </button>
+
+          {isEditing && (
+            <button
+              onClick={handleSave}
+              className="px-3 py-2 text-sm rounded-md bg-primary text-white"
+            >
+              Save
+            </button>
+          )}
+
+          {isPaused ? (
+            <button onClick={handleResume} className="p-2 rounded-lg bg-success text-white hover:bg-primary-dark transition-colors">
+              <ServiceResumed />
+            </button>
+          ) : (
+            <button onClick={handlePause} className="p-2 rounded-lg bg-warning text-white hover:opacity-90 transition-colors">
+              <ServicePaused />
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowDeleteConfirm(true)}
+            className="p-2 rounded-lg bg-error/80 text-white hover:bg-error transition-colors"
+          >
+            <Delete />
+          </button>
+        </div>
+      </div>
+
+      {/* LATENCY CHART */}
+      {!isPaused && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+          <p className="text-md text-secondary mb-3">Latency (real-time)</p>
+          <ResponsiveContainer width="100%" height={220}>
+            <LineChart data={chartData}>
+              <XAxis dataKey="time" hide />
+              <YAxis tick={{ fill: dark ? "#94a3b8" : "#64748b", fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: dark ? "#1e293b" : "#ffffff",
+                  border: `1px solid ${dark ? "#334155" : "#e2e8f0"}`,
+                  borderRadius: "8px",
+                  color: dark ? "#e2e8f0" : "#0f172a",
+                  fontSize: "12px",
+                }}
+              />
+              <Line type="monotone" dataKey="latency" stroke="#22c55e" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* SUMMARY + DETAILS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {!isPaused && (
+          <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-md text-secondary">Uptime</p>
+              <div className="flex gap-1">
+                {(["24h", "7d", "30d", "all"] as UptimePeriod[]).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setActivePeriod(p)}
+                    className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                      activePeriod === p
+                        ? "bg-primary text-white"
+                        : "bg-neutral-light text-secondary-light hover:bg-neutral-medium"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="text-sm text-secondary-light space-y-1">
+              <p>
+                <span className="text-secondary">Uptime ({activePeriod}):</span>{" "}
+                <span className="font-semibold text-secondary">
+                  {periodUptime !== null ? `${periodUptime}%` : "—"}
+                </span>
+              </p>
+              <p>
+                <span className="text-secondary">Total checks:</span>{" "}
+                {summary?.totalChecks ?? "—"}
+              </p>
+              <p>
+                <span className="text-secondary">Down events:</span>{" "}
+                {summary?.downChecks ?? "—"}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+          <p className="text-md text-secondary mb-2">Details</p>
+
+          {isPaused ? (
+            <p className="text-warning">Monitoring paused</p>
+          ) : (
+            <div className="text-sm text-secondary-light space-y-1">
+              <p>
+                <span className="text-secondary">Status:</span>{" "}
+                <span className={statusColorMap[service.status]}>
+                  {service.status.charAt(0) + service.status.slice(1).toLowerCase()}
+                </span>
+              </p>
+              <p>
+                <span className="text-secondary">Method:</span>{" "}
+                {service.method || "GET"}
+              </p>
+              <p>
+                <span className="text-secondary">Latency:</span> {latency}
+              </p>
+              <p>
+                <span className="text-secondary">Last check:</span> {lastCheck}
+              </p>
+              {service.url.startsWith("https://") && (
+                <p>
+                  <span className="text-secondary">SSL expires:</span>{" "}
+                  {sslDaysLeft !== null ? (
+                    <span
+                      className={
+                        sslDaysLeft <= 7
+                          ? "text-red-500 font-medium"
+                          : sslDaysLeft <= 30
+                          ? "text-yellow-500 font-medium"
+                          : "text-green-600"
+                      }
+                    >
+                      {sslDaysLeft > 0 ? `in ${sslDaysLeft} days` : "expired"}
+                    </span>
+                  ) : (
+                    "checking..."
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* MAINTENANCE WINDOWS */}
+      <div className="bg-surface border border-neutral-medium rounded-xl p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <p className="text-sm font-semibold text-secondary">Maintenance Windows</p>
+            <p className="text-xs text-secondary-light mt-0.5">
+              Schedule downtime to suppress alerts
+            </p>
+          </div>
+          <button
+            onClick={() => setShowMaintForm((p) => !p)}
+            className="px-3 py-1.5 text-xs rounded-md bg-primary text-white hover:bg-primary-dark transition-colors"
+          >
+            {showMaintForm ? "Cancel" : "+ Schedule"}
+          </button>
+        </div>
+
+        {showMaintForm && (
+          <div className="mb-4 p-4 rounded-lg bg-neutral-light space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Start</label>
+                <input
+                  type="datetime-local"
+                  value={maintForm.start_at}
+                  onChange={(e) => setMaintForm((p) => ({ ...p, start_at: e.target.value }))}
+                  className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">End</label>
+                <input
+                  type="datetime-local"
+                  value={maintForm.end_at}
+                  onChange={(e) => setMaintForm((p) => ({ ...p, end_at: e.target.value }))}
+                  className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+              </div>
+            </div>
+            <input
+              value={maintForm.reason}
+              onChange={(e) => setMaintForm((p) => ({ ...p, reason: e.target.value }))}
+              placeholder="Reason (optional)"
+              className="w-full p-2 text-sm rounded-md bg-surface focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+            <div className="flex justify-end">
+              <button
+                onClick={handleCreateMaintenance}
+                disabled={maintSaving || !maintForm.start_at || !maintForm.end_at}
+                className="px-4 py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark disabled:opacity-50 transition-colors"
+              >
+                {maintSaving ? "Saving..." : "Create window"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {maintenance.length === 0 ? (
+          <p className="text-sm text-secondary-light">No maintenance windows scheduled</p>
+        ) : (
+          <div className="space-y-2">
+            {maintenance.map((w) => (
+              <div
+                key={w.id}
+                className="flex items-start justify-between p-3 rounded-lg bg-neutral-light"
+              >
+                <div className="text-sm space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-secondary font-medium">
+                      {formatDate(w.start_at)} → {formatDate(w.end_at)}
+                    </span>
+                    {w.active && (
+                      <span className="px-1.5 py-0.5 rounded text-xs bg-blue-500/15 text-blue-500 font-medium">
+                        ACTIVE
+                      </span>
+                    )}
+                  </div>
+                  {w.reason && (
+                    <p className="text-secondary-light text-xs">{w.reason}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => handleDeleteMaintenance(w.id)}
+                  className="ml-4 text-xs text-error hover:text-red-700 transition-colors flex-shrink-0"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* CHECK CONFIGURATION */}
+      {config && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-6">
+          <div className="flex items-start justify-between mb-5">
+            <div>
+              <p className="text-sm font-semibold text-secondary">Check configuration</p>
+              <p className="text-xs text-secondary-light mt-0.5">
+                Override global monitoring settings for this service
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-secondary-light">
+                {configOverride ? "Custom" : "Global defaults"}
+              </span>
+              <button
+                role="switch"
+                aria-checked={configOverride}
+                onClick={() => handleToggleOverride(!configOverride)}
+                className={`relative w-11 h-6 rounded-full transition-colors ${
+                  configOverride ? "bg-primary" : "bg-neutral-medium"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                    configOverride ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* HTTP METHOD */}
+          <div className="mb-5">
+            <p className="text-xs font-medium text-secondary-light mb-3 uppercase tracking-wide">
+              HTTP options
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-secondary mb-1 block">Method</label>
+                <select
+                  value={configForm.method}
+                  onChange={(e) => setConfigForm((p) => ({ ...p, method: e.target.value }))}
+                  className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                >
+                  {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-secondary mb-1 block">
+                  Expected status codes
+                </label>
+                <input
+                  value={configForm.expected_codes_str}
+                  onChange={(e) => setConfigForm((p) => ({ ...p, expected_codes_str: e.target.value }))}
+                  placeholder="200, 201 (empty = 2xx)"
+                  className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <label className="text-xs font-medium text-secondary mb-1 block">
+                Keyword check
+              </label>
+              <input
+                value={configForm.keyword}
+                onChange={(e) => setConfigForm((p) => ({ ...p, keyword: e.target.value }))}
+                placeholder='Response must contain this text (e.g. "status":"ok")'
+                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+            </div>
+
+            <div className="mt-4">
+              <label className="text-xs font-medium text-secondary mb-1 block">
+                Request headers (JSON)
+              </label>
+              <textarea
+                value={configForm.headers_str}
+                onChange={(e) => setConfigForm((p) => ({ ...p, headers_str: e.target.value }))}
+                placeholder={'{\n  "Authorization": "Bearer token"\n}'}
+                rows={3}
+                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
+              />
+            </div>
+
+            <div className="mt-4">
+              <label className="text-xs font-medium text-secondary mb-1 block">
+                Request body
+              </label>
+              <textarea
+                value={configForm.request_body}
+                onChange={(e) => setConfigForm((p) => ({ ...p, request_body: e.target.value }))}
+                placeholder='{"key": "value"}'
+                rows={3}
+                className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-none"
+              />
+            </div>
+          </div>
+
+          {/* TIMING OVERRIDES */}
+          <fieldset disabled={!configOverride} className="space-y-4">
+            <p className="text-xs font-medium text-secondary-light uppercase tracking-wide">
+              Timing overrides
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <ConfigField
+                label="Check interval"
+                unit="s"
+                hint={`Global: ${config.effective.check_interval}s`}
+                value={configForm.check_interval ?? config.effective.check_interval}
+                disabled={!configOverride}
+                min={5}
+                max={300}
+                onChange={(v) => setTimingField("check_interval", v)}
+              />
+              <ConfigField
+                label="Timeout"
+                unit="s"
+                hint={`Global: ${config.effective.timeout}s`}
+                value={configForm.timeout ?? config.effective.timeout}
+                disabled={!configOverride}
+                min={1}
+                max={30}
+                onChange={(v) => setTimingField("timeout", v)}
+              />
+              <ConfigField
+                label="Max retries"
+                unit="attempts"
+                hint={`Global: ${config.effective.max_retries}`}
+                value={configForm.max_retries ?? config.effective.max_retries}
+                disabled={!configOverride}
+                min={1}
+                max={10}
+                onChange={(v) => setTimingField("max_retries", v)}
+              />
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-secondary-light mb-3 uppercase tracking-wide">
+                Latency thresholds
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ConfigField
+                  label="UP threshold"
+                  unit="ms"
+                  hint={`Global: ${config.effective.up_latency}ms`}
+                  value={configForm.up_latency ?? config.effective.up_latency}
+                  disabled={!configOverride}
+                  min={50}
+                  max={(configForm.degraded_latency ?? config.effective.degraded_latency) - 1}
+                  onChange={(v) => setTimingField("up_latency", v)}
+                />
+                <ConfigField
+                  label="DEGRADED threshold"
+                  unit="ms"
+                  hint={`Global: ${config.effective.degraded_latency}ms`}
+                  value={configForm.degraded_latency ?? config.effective.degraded_latency}
+                  disabled={!configOverride}
+                  min={(configForm.up_latency ?? config.effective.up_latency) + 1}
+                  max={5000}
+                  onChange={(v) => setTimingField("degraded_latency", v)}
+                />
+              </div>
+
+              {configOverride && (
+                <div className="mt-3 flex items-center gap-2 text-xs flex-wrap">
+                  <span className="px-2 py-1 rounded bg-success/15 text-success font-medium">
+                    UP &lt; {configForm.up_latency ?? config.effective.up_latency}ms
+                  </span>
+                  <span className="text-secondary-light">→</span>
+                  <span className="px-2 py-1 rounded bg-warning/15 text-warning font-medium">
+                    DEGRADED {configForm.up_latency ?? config.effective.up_latency}–
+                    {configForm.degraded_latency ?? config.effective.degraded_latency}ms
+                  </span>
+                  <span className="text-secondary-light">→</span>
+                  <span className="px-2 py-1 rounded bg-error/15 text-error font-medium">
+                    DOWN &gt; {configForm.degraded_latency ?? config.effective.degraded_latency}ms
+                  </span>
+                </div>
+              )}
+            </div>
+          </fieldset>
+
+          <div className="mt-6 flex justify-end border-t border-neutral-medium pt-4">
+            <button
+              onClick={handleSaveConfig}
+              disabled={configSave === "saving"}
+              className={`px-4 py-2 text-sm rounded-md transition-colors ${
+                configSave === "saved"
+                  ? "bg-green-600 text-white"
+                  : configSave === "error"
+                  ? "bg-red-600 text-white"
+                  : configSave === "saving"
+                  ? "bg-primary/60 text-white cursor-not-allowed"
+                  : "bg-primary text-white hover:bg-primary-dark"
+              }`}
+            >
+              {configSave === "saving"
+                ? "Saving..."
+                : configSave === "saved"
+                ? "Saved!"
+                : configSave === "error"
+                ? "Error — try again"
+                : "Save configuration"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* RECENT EVENTS */}
+      <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+        <p className="text-md text-secondary mb-2">Recent events</p>
+
+        {events.length === 0 ? (
+          <p className="text-sm text-secondary-light">No events yet</p>
+        ) : (
+          events
+            .slice()
+            .reverse()
+            .map((event, index) => {
+              const mapped = mapEvent(event);
+              if (!mapped) return null;
+
+              return (
+                <div key={event.id}>
+                  <div className="text-sm text-secondary-light space-y-1">
+                    <div className="flex items-center gap-2">
+                      {mapped.icon}
+                      <h4 className="text-secondary">{mapped.label}</h4>
+                    </div>
+                    <p>{formatDate(event.created_at)}</p>
+                  </div>
+                  {index < events.length - 1 && (
+                    <hr className="border-neutral-medium mt-2 mb-2" />
+                  )}
+                </div>
+              );
+            })
+        )}
+      </div>
+
+      {/* DELETE CONFIRMATION */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setShowDeleteConfirm(false)}
+          />
+          <div className="relative w-full max-w-sm bg-surface border border-neutral-medium rounded-xl shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-semibold text-secondary">Delete service?</h3>
+            <p className="text-sm text-secondary-light">
+              <span className="font-medium text-secondary">{service.name}</span> and all its
+              check history and events will be permanently removed. This cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-4 py-2 text-sm rounded-md bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+              >
+                {deleting ? "Deleting..." : "Yes, delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

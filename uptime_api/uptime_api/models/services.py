@@ -40,6 +40,7 @@ class Service:
 
         # organisation
         self.tags: list = []
+        self.created_by: Optional[int] = None
 
         # SSL
         self.ssl_expires_at: Optional[datetime] = None

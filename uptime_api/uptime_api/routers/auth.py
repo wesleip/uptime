@@ -1,6 +1,12 @@
-from fastapi import APIRouter, HTTPException
+import bcrypt
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
-from uptime_api.db import db
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from uptime_api.auth.dependencies import get_db
+from uptime_api.auth.jwt import create_access_token
+from uptime_api.database.models import UserORM
 
 router = APIRouter()
 
@@ -10,14 +16,57 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class SetupRequest(BaseModel):
+    username: str
+    email: EmailStr
+    password: str
+    area: str = "IT"
+
+
+def _user_dict(user: UserORM) -> dict:
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "area": user.area,
+        "role": user.role,
+    }
+
+
 @router.post("/login")
-async def login(data: LoginRequest):
-    for user in db.users:
-        if user.email == data.email:
-            return {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "area": user.area,
-            }
-    raise HTTPException(status_code=401, detail="Invalid credentials")
+async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(UserORM).where(UserORM.email == data.email))
+    user = result.scalar_one_or_none()
+    if user is None or not bcrypt.checkpw(
+        data.password.encode(), user.hashed_password.encode()
+    ):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    token = create_access_token(user.id)
+    return {"access_token": token, "token_type": "bearer", "user": _user_dict(user)}
+
+
+@router.get("/setup-status")
+async def setup_status(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(func.count()).select_from(UserORM))
+    count = result.scalar_one()
+    return {"required": count == 0}
+
+
+@router.post("/setup", status_code=status.HTTP_201_CREATED)
+async def setup(data: SetupRequest, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(func.count()).select_from(UserORM))
+    if result.scalar_one() > 0:
+        raise HTTPException(status_code=409, detail="Setup already completed")
+
+    hashed = bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode()
+    user = UserORM(
+        username=data.username,
+        email=data.email,
+        hashed_password=hashed,
+        area=data.area,
+        role="admin",
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return _user_dict(user)

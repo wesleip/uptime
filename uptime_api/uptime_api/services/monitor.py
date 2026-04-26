@@ -1,14 +1,23 @@
 import asyncio
-import httpx
-import ssl
 import socket
+import ssl
 import time
-from datetime import datetime, timezone, timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 from urllib.parse import urlparse
 
-from uptime_api.db import db
-from uptime_api.models.check import CheckRecord
-from uptime_api.services.event_service import create_event
+import httpx
+from sqlalchemy import select
+
+from uptime_api.database.engine import AsyncSessionLocal
+from uptime_api.database.models import (
+    CheckORM,
+    EventORM,
+    MaintenanceWindowORM,
+    ServiceORM,
+    SettingsORM,
+)
 
 BR_TZ = timezone(timedelta(hours=-3))
 
@@ -17,33 +26,69 @@ SSL_CHECK_INTERVAL = 3600  # re-check SSL every hour
 
 
 # =========================================================
+# SNAPSHOTS — copies of ORM data so we can release the session
+# =========================================================
+@dataclass
+class ServiceSnapshot:
+    id: int
+    url: str
+    status: str
+    failure_count: int
+    paused: bool
+    method: str
+    expected_status_codes: list
+    keyword: Optional[str]
+    request_headers: dict
+    request_body: Optional[str]
+    timeout: int
+    max_retries: int
+    up_latency: int
+    degraded_latency: int
+    check_interval: int
+    last_check: Optional[datetime]
+    ssl_last_checked: Optional[datetime]
+
+
+@dataclass
+class SettingsSnapshot:
+    check_interval: int = 10
+    timeout: int = 5
+    max_retries: int = 3
+    up_latency: int = 200
+    degraded_latency: int = 800
+
+
+# =========================================================
 # HELPERS
 # =========================================================
-def _eff(service_val, global_val):
-    return service_val if service_val is not None else global_val
+def _eff(a, b):
+    return a if a is not None else b
 
 
-def _settings(service):
-    g = db.settings
-    return {
-        "timeout": _eff(service.timeout, g.timeout),
-        "max_retries": _eff(service.max_retries, g.max_retries),
-        "up_latency": _eff(service.up_latency, g.up_latency),
-        "degraded_latency": _eff(service.degraded_latency, g.degraded_latency),
-        "check_interval": _eff(service.check_interval, g.check_interval),
-    }
+def _due_for_check(snap: ServiceSnapshot, now: datetime) -> bool:
+    if snap.paused:
+        return False
+    if snap.last_check is None:
+        return True
+    elapsed = (now - snap.last_check).total_seconds()
+    return elapsed >= snap.check_interval
 
 
-# =========================================================
-# MAINTENANCE
-# =========================================================
-def _is_in_maintenance(service_id: int, now: datetime) -> bool:
+def _is_in_maintenance(windows, service_id: int, now: datetime) -> bool:
     now_utc = now.astimezone(timezone.utc)
-    for w in db.maintenance_windows:
+    for w in windows:
         if w.service_id != service_id:
             continue
-        start = w.start_at if w.start_at.tzinfo else w.start_at.replace(tzinfo=timezone.utc)
-        end = w.end_at if w.end_at.tzinfo else w.end_at.replace(tzinfo=timezone.utc)
+        start = (
+            w.start_at
+            if w.start_at.tzinfo
+            else w.start_at.replace(tzinfo=timezone.utc)
+        )
+        end = (
+            w.end_at
+            if w.end_at.tzinfo
+            else w.end_at.replace(tzinfo=timezone.utc)
+        )
         if start <= now_utc <= end:
             return True
     return False
@@ -69,60 +114,75 @@ def _get_ssl_expiry_sync(url: str):
         return None
 
 
-async def _update_ssl(service):
-    if not service.url.startswith("https://"):
-        return
-    now = datetime.now(timezone.utc)
-    if service.ssl_last_checked:
-        elapsed = (now - service.ssl_last_checked.replace(tzinfo=timezone.utc)
-                   if service.ssl_last_checked.tzinfo is None
-                   else now - service.ssl_last_checked).total_seconds()
+async def _check_ssl(snap: ServiceSnapshot):
+    if not snap.url.startswith("https://"):
+        return None
+    if snap.ssl_last_checked:
+        last = (
+            snap.ssl_last_checked
+            if snap.ssl_last_checked.tzinfo
+            else snap.ssl_last_checked.replace(tzinfo=timezone.utc)
+        )
+        elapsed = (datetime.now(timezone.utc) - last).total_seconds()
         if elapsed < SSL_CHECK_INTERVAL:
-            return
+            return None
     loop = asyncio.get_event_loop()
-    expiry = await loop.run_in_executor(None, _get_ssl_expiry_sync, service.url)
-    service.ssl_expires_at = expiry
-    service.ssl_last_checked = now
+    expiry = await loop.run_in_executor(None, _get_ssl_expiry_sync, snap.url)
+    return {"expires_at": expiry, "checked_at": datetime.now(timezone.utc)}
 
 
 # =========================================================
-# HTTP REQUEST WITH RETRY
+# STATUS RULE
 # =========================================================
-async def request_with_retry(url: str, service):
-    """
-    Retry logic:
-      - Network errors: retry up to max_retries
-      - HTTP errors / keyword mismatch: definitive — no retry
-      - Redirects: followed transparently
-    """
-    cfg = _settings(service)
-    method = (service.method or "GET").upper()
-    headers = service.request_headers or {}
-    body = service.request_body or None
-    expected_codes = service.expected_status_codes or []
-    keyword = service.keyword
-    last_error = "Unknown error"
+def calculate_status(
+    success,
+    latency,
+    failure_count,
+    snap: ServiceSnapshot,
+    http_error=False,
+) -> str:
+    if not success:
+        if http_error:
+            return "DOWN"
+        if failure_count >= DOWN_FAILURE_THRESHOLD:
+            return "DOWN"
+        return "DEGRADED"
+    if latency is None:
+        return "DOWN"
+    if latency <= snap.up_latency:
+        return "UP"
+    if latency <= snap.degraded_latency:
+        return "DEGRADED"
+    return "DOWN"
 
-    for attempt in range(cfg["max_retries"]):
+
+# =========================================================
+# HTTP CHECK (with retry)
+# =========================================================
+async def _http_check(snap: ServiceSnapshot) -> dict:
+    method = (snap.method or "GET").upper()
+    headers = snap.request_headers or {}
+    body = snap.request_body
+    expected_codes = snap.expected_status_codes or []
+    keyword = snap.keyword
+    last_error = "Unknown"
+
+    for _ in range(snap.max_retries):
         try:
             start = time.perf_counter()
             async with httpx.AsyncClient(
-                timeout=cfg["timeout"],
-                follow_redirects=True,
+                timeout=snap.timeout, follow_redirects=True
             ) as client:
                 response = await client.request(
-                    method, url,
-                    headers=headers,
-                    content=body,
+                    method, snap.url, headers=headers, content=body
                 )
             latency = round((time.perf_counter() - start) * 1000, 2)
 
-            # Status code validation
-            if expected_codes:
-                ok = response.status_code in expected_codes
-            else:
-                ok = 200 <= response.status_code < 300
-
+            ok = (
+                response.status_code in expected_codes
+                if expected_codes
+                else 200 <= response.status_code < 300
+            )
             if not ok:
                 return {
                     "success": False,
@@ -131,25 +191,23 @@ async def request_with_retry(url: str, service):
                     "latency": latency,
                 }
 
-            # Keyword validation
             if keyword and keyword not in response.text:
                 return {
                     "success": False,
-                    "status_code": response.status_code,
-                    "error": f"Keyword '{keyword}' not found in response",
+                    "error": f"Keyword '{keyword}' not found",
                     "latency": latency,
                 }
 
-            return {
-                "success": True,
-                "status_code": response.status_code,
-                "latency": latency,
-            }
+            return {"success": True, "latency": latency}
 
         except httpx.TimeoutException:
             last_error = "Request timed out"
         except httpx.TooManyRedirects:
-            return {"success": False, "error": "Too many redirects", "latency": None}
+            return {
+                "success": False,
+                "error": "Too many redirects",
+                "latency": None,
+            }
         except httpx.ConnectError as e:
             last_error = f"Connection failed: {e}"
         except Exception as e:
@@ -159,122 +217,167 @@ async def request_with_retry(url: str, service):
 
 
 # =========================================================
-# STATUS RULE
+# MAIN MONITOR TICK
 # =========================================================
-def calculate_status(
-    success: bool,
-    latency: float | None,
-    failure_count: int,
-    service,
-    http_error: bool = False,
-) -> str:
-    cfg = _settings(service)
-
-    if not success:
-        if http_error:
-            return "DOWN"
-        if failure_count >= DOWN_FAILURE_THRESHOLD:
-            return "DOWN"
-        return "DEGRADED"
-
-    if latency is None:
-        return "DOWN"
-
-    if latency <= cfg["up_latency"]:
-        return "UP"
-
-    if latency <= cfg["degraded_latency"]:
-        return "DEGRADED"
-
-    return "DOWN"
-
-
-# =========================================================
-# CHECK SERVICE
-# =========================================================
-async def check_service(service):
+async def _tick():
     now = datetime.now(BR_TZ)
 
-    if service.paused:
-        service.status = "PAUSED"
+    # Phase 1: Load all data in a read-only session
+    async with AsyncSessionLocal() as session:
+        svc_result = await session.execute(select(ServiceORM))
+        orm_services = svc_result.scalars().all()
+
+        stg_result = await session.execute(
+            select(SettingsORM).where(SettingsORM.id == 1)
+        )
+        settings_orm = stg_result.scalar_one_or_none()
+        if not settings_orm:
+            return
+
+        maint_result = await session.execute(select(MaintenanceWindowORM))
+        maintenance_windows = maint_result.scalars().all()
+
+        g = SettingsSnapshot(
+            check_interval=settings_orm.check_interval,
+            timeout=settings_orm.timeout,
+            max_retries=settings_orm.max_retries,
+            up_latency=settings_orm.up_latency,
+            degraded_latency=settings_orm.degraded_latency,
+        )
+
+        snapshots = [
+            ServiceSnapshot(
+                id=s.id,
+                url=s.url,
+                status=s.status,
+                failure_count=s.failure_count or 0,
+                paused=s.paused,
+                method=s.method or "GET",
+                expected_status_codes=s.expected_status_codes or [],
+                keyword=s.keyword,
+                request_headers=s.request_headers or {},
+                request_body=s.request_body,
+                timeout=_eff(s.timeout, g.timeout),
+                max_retries=_eff(s.max_retries, g.max_retries),
+                up_latency=_eff(s.up_latency, g.up_latency),
+                degraded_latency=_eff(s.degraded_latency, g.degraded_latency),
+                check_interval=_eff(s.check_interval, g.check_interval),
+                last_check=s.last_check,
+                ssl_last_checked=s.ssl_last_checked,
+            )
+            for s in orm_services
+        ]
+
+        # Snapshot maintenance windows (the ORM list will detach)
+        maintenance_snap = [
+            type(
+                "MW",
+                (),
+                {
+                    "service_id": w.service_id,
+                    "start_at": w.start_at,
+                    "end_at": w.end_at,
+                },
+            )()
+            for w in maintenance_windows
+        ]
+
+    due = [
+        snap
+        for snap in snapshots
+        if not snap.paused
+        and (_due_for_check(snap, now) or snap.status == "MAINTENANCE")
+    ]
+    if not due:
         return
 
-    # Maintenance window
-    if _is_in_maintenance(service.id, now):
-        if service.status != "MAINTENANCE":
-            service.status = "MAINTENANCE"
-            create_event(service.id, "MAINTENANCE")
-        return
-
-    # If coming out of maintenance, force a fresh check (status will be updated below)
-
-    # SSL check (throttled)
-    asyncio.create_task(_update_ssl(service))
-
-    result = await request_with_retry(service.url, service)
-    previous_status = service.status
-    http_error = not result["success"] and "status_code" in result
-
-    if not result["success"]:
-        service.failure_count += 1
-        service.latency = result.get("latency")
-        service.last_check = now
-
-        new_status = calculate_status(
-            success=False,
-            latency=service.latency,
-            failure_count=service.failure_count,
-            service=service,
-            http_error=http_error,
-        )
-    else:
-        service.failure_count = 0
-        service.latency = result["latency"]
-        service.last_check = now
-
-        new_status = calculate_status(
-            success=True,
-            latency=result["latency"],
-            failure_count=0,
-            service=service,
-        )
-
-    service.status = new_status
-
-    if previous_status != new_status:
-        create_event(service.id, new_status)
-
-    db.checks.append(
-        CheckRecord(
-            service_id=service.id,
-            status=new_status,
-            latency=service.latency,
-            timestamp=now,
-        )
+    # Phase 2: Do HTTP + SSL checks concurrently (no DB)
+    http_results = await asyncio.gather(
+        *[_http_check(snap) for snap in due], return_exceptions=True
+    )
+    ssl_results = await asyncio.gather(
+        *[_check_ssl(snap) for snap in due], return_exceptions=True
     )
 
+    # Phase 3: Apply results to DB in a write session
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            for snap, http_result, ssl_result in zip(
+                due, http_results, ssl_results
+            ):
+                if isinstance(http_result, Exception):
+                    continue
 
-# =========================================================
-# MONITOR LOOP — per-service interval scheduling
-# =========================================================
-def _due_for_check(service, now: datetime) -> bool:
-    if service.paused:
-        return False
-    interval = _eff(service.check_interval, db.settings.check_interval)
-    if service.last_check is None:
-        return True
-    elapsed = (now - service.last_check).total_seconds()
-    return elapsed >= interval
+                service = await session.get(ServiceORM, snap.id)
+                if service is None:
+                    continue
+
+                # Maintenance window check
+                in_maint = _is_in_maintenance(maintenance_snap, snap.id, now)
+                if in_maint:
+                    if service.status != "MAINTENANCE":
+                        service.status = "MAINTENANCE"
+                        session.add(
+                            EventORM(
+                                service_id=snap.id,
+                                type="MAINTENANCE",
+                                created_at=datetime.now(timezone.utc),
+                            )
+                        )
+                    continue
+
+                prev_status = service.status
+
+                if http_result["success"]:
+                    service.failure_count = 0
+                    service.latency = http_result["latency"]
+                    service.last_check = now
+                    new_status = calculate_status(
+                        True, http_result["latency"], 0, snap
+                    )
+                else:
+                    service.failure_count = (service.failure_count or 0) + 1
+                    service.latency = http_result.get("latency")
+                    service.last_check = now
+                    http_error = "status_code" in http_result
+                    new_status = calculate_status(
+                        False,
+                        service.latency,
+                        service.failure_count,
+                        snap,
+                        http_error,
+                    )
+
+                service.status = new_status
+
+                # SSL update
+                if ssl_result and not isinstance(ssl_result, Exception):
+                    service.ssl_expires_at = ssl_result["expires_at"]
+                    service.ssl_last_checked = ssl_result["checked_at"]
+
+                session.add(
+                    CheckORM(
+                        service_id=snap.id,
+                        status=new_status,
+                        latency=service.latency,
+                        timestamp=now,
+                    )
+                )
+
+                if prev_status != new_status:
+                    session.add(
+                        EventORM(
+                            service_id=snap.id,
+                            type=new_status,
+                            created_at=datetime.now(timezone.utc),
+                        )
+                    )
 
 
 async def monitor_loop():
     while True:
-        now = datetime.now(BR_TZ)
-        tasks = [
-            check_service(service)
-            for service in db.services
-            if _due_for_check(service, now) or service.status == "MAINTENANCE"
-        ]
-        if tasks:
-            await asyncio.gather(*tasks)
+        try:
+            await _tick()
+        except Exception as e:
+            print(f"[monitor] Error: {e}")
         await asyncio.sleep(1)

@@ -1,3 +1,1 @@
-# uptime_api/models/__init__.py
-
-from .services import Service, ServiceStatus
+# Legacy in-memory models package — replaced by uptime_api.database.models

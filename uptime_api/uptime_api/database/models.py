@@ -1,0 +1,123 @@
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from uptime_api.database.engine import Base
+
+
+class UserORM(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    hashed_password: Mapped[str] = mapped_column(String(255))
+    area: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(50), default="user")
+
+
+class ServiceORM(Base):
+    __tablename__ = "services"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(String(2048))
+    status: Mapped[str] = mapped_column(String(50), default="UP")
+    latency: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    last_check: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    failure_count: Mapped[int] = mapped_column(Integer, default=0)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    method: Mapped[str] = mapped_column(String(10), default="GET")
+    expected_status_codes: Mapped[list] = mapped_column(JSON, default=list)
+    keyword: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    request_headers: Mapped[dict] = mapped_column(JSON, default=dict)
+    request_body: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    check_interval: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    timeout: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    max_retries: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    up_latency: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    degraded_latency: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    ssl_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ssl_last_checked: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_by: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+
+class CheckORM(Base):
+    __tablename__ = "checks"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE")
+    )
+    status: Mapped[str] = mapped_column(String(50))
+    latency: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_checks_service_id_timestamp", "service_id", "timestamp"),
+    )
+
+
+class EventORM(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE")
+    )
+    type: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    event_metadata: Mapped[Optional[dict]] = mapped_column(
+        "metadata", JSON, nullable=True
+    )
+
+
+class MaintenanceWindowORM(Base):
+    __tablename__ = "maintenance_windows"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE")
+    )
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SettingsORM(Base):
+    __tablename__ = "settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    check_interval: Mapped[int] = mapped_column(Integer, default=10)
+    timeout: Mapped[int] = mapped_column(Integer, default=5)
+    max_retries: Mapped[int] = mapped_column(Integer, default=3)
+    up_latency: Mapped[int] = mapped_column(Integer, default=200)
+    degraded_latency: Mapped[int] = mapped_column(Integer, default=800)
+    webhook_url: Mapped[str] = mapped_column(String(2048), default="")
+    notify_down: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_degraded: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)

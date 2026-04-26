@@ -1,7 +1,19 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, model_validator
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from uptime_api.db import db
+from uptime_api.auth.dependencies import (
+    get_current_user,
+    get_db,
+    require_admin,
+)
+from uptime_api.database.models import (
+    CheckORM,
+    EventORM,
+    SettingsORM,
+    UserORM,
+)
 
 router = APIRouter()
 
@@ -20,13 +32,21 @@ class SettingsPayload(BaseModel):
     @model_validator(mode="after")
     def validate_latency_order(self):
         if self.degraded_latency <= self.up_latency:
-            raise ValueError("degraded_latency must be greater than up_latency")
+            raise ValueError(
+                "degraded_latency must be greater than up_latency"
+            )
         return self
 
 
 @router.get("/")
-async def get_settings():
-    s = db.settings
+async def get_settings(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(SettingsORM).where(SettingsORM.id == 1))
+    s = result.scalar_one_or_none()
+    if s is None:
+        raise HTTPException(status_code=500, detail="Settings not initialized")
     return {
         "check_interval": s.check_interval,
         "timeout": s.timeout,
@@ -41,8 +61,17 @@ async def get_settings():
 
 
 @router.put("/")
-async def update_settings(payload: SettingsPayload):
-    s = db.settings
+async def update_settings(
+    payload: SettingsPayload,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    result = await db.execute(select(SettingsORM).where(SettingsORM.id == 1))
+    s = result.scalar_one_or_none()
+    if s is None:
+        s = SettingsORM(id=1)
+        db.add(s)
+
     s.check_interval = payload.check_interval
     s.timeout = payload.timeout
     s.max_retries = payload.max_retries
@@ -52,11 +81,15 @@ async def update_settings(payload: SettingsPayload):
     s.notify_down = payload.notify_down
     s.notify_degraded = payload.notify_degraded
     s.notify_recovery = payload.notify_recovery
+    await db.commit()
     return {"message": "Settings updated"}
 
 
 @router.delete("/history", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_history():
-    db.checks.clear()
-    db.events.clear()
-    db.events_id = 1
+async def clear_history(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    await db.execute(delete(CheckORM))
+    await db.execute(delete(EventORM))
+    await db.commit()

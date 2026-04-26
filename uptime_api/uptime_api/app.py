@@ -1,17 +1,24 @@
 import asyncio
 import os
-from fastapi import FastAPI, status
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from uptime_api.routers import users
-from uptime_api.routers import services
-from uptime_api.routers import analytics
-from uptime_api.routers import settings
-from uptime_api.routers import auth
-
+from uptime_api.database.init_db import init_db
+from uptime_api.routers import analytics, auth, services, settings, users
 from uptime_api.services.monitor import monitor_loop
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    task = asyncio.create_task(monitor_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 
 _origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
 app.add_middleware(
@@ -22,17 +29,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(router=users.router, prefix='/api/v1/users', tags=['users'],)
-app.include_router(router=services.router, prefix='/api/v1/services', tags=['services'],)
-app.include_router(router=analytics.router, prefix='/api/v1/analytics', tags=['analytics'],)
-app.include_router(router=settings.router, prefix='/api/v1/settings', tags=['settings'],)
-app.include_router(router=auth.router, prefix='/api/v1/auth', tags=['auth'],)
+app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
+app.include_router(services.router, prefix="/api/v1/services", tags=["services"])
+app.include_router(
+    analytics.router, prefix="/api/v1/analytics", tags=["analytics"]
+)
+app.include_router(settings.router, prefix="/api/v1/settings", tags=["settings"])
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 
-@app.on_event("startup")
-async def startup():
-    asyncio.create_task(monitor_loop())
 
-@app.get('/health_check', status_code=status.HTTP_200_OK)
+@app.get("/health_check")
 def health_check():
-    return {'status': 'Running'}
-
+    return {"status": "Running"}

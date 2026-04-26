@@ -1,16 +1,37 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: uptime
+      POSTGRES_USER: uptime
+      POSTGRES_PASSWORD: uptime
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uptime"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   api:
     build:
       context: .
-      dockerfile: Docker/Dockerfile.api
+      dockerfile: docker/Dockerfile.api
     environment:
       - ALLOWED_ORIGINS=http://localhost
+      - DATABASE_URL=postgresql+asyncpg://uptime:uptime@postgres:5432/uptime
+      - SECRET_KEY=change-me-in-production
+      - SEED_ADMIN=true
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
     build:
       context: .
-      dockerfile: Docker/Dockerfile.frontend
+      dockerfile: docker/Dockerfile.frontend
       args:
         VITE_API_BASE_URL: ""
     ports:
@@ -18,3 +39,6 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+
+volumes:
+  postgres_data:

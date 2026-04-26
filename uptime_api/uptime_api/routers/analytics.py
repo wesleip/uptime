@@ -1,26 +1,48 @@
 from collections import defaultdict
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from uptime_api.db import db
+from uptime_api.auth.dependencies import get_db, require_admin
+from uptime_api.database.models import (
+    CheckORM,
+    EventORM,
+    ServiceORM,
+    UserORM,
+)
 
 router = APIRouter()
 
 
 @router.get("/")
-async def get_analytics():
-    services = db.services
-    checks = db.checks
-    events = db.events
+async def get_analytics(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    services_result = await db.execute(select(ServiceORM))
+    services = services_result.scalars().all()
+
+    checks_result = await db.execute(select(CheckORM))
+    checks = checks_result.scalars().all()
+
+    events_result = await db.execute(select(EventORM))
+    events = events_result.scalars().all()
 
     # ---- KPIs ----
     down_count = sum(1 for s in services if s.status == "DOWN")
     degraded_count = sum(1 for s in services if s.status == "DEGRADED")
     paused_count = sum(1 for s in services if s.paused)
 
-    active_latencies = [s.latency for s in services if s.latency is not None and not s.paused]
-    avg_latency = round(sum(active_latencies) / len(active_latencies), 1) if active_latencies else 0
+    active_latencies = [
+        s.latency for s in services if s.latency is not None and not s.paused
+    ]
+    avg_latency = (
+        round(sum(active_latencies) / len(active_latencies), 1)
+        if active_latencies
+        else 0
+    )
 
     non_paused = [s for s in services if not s.paused]
     if non_paused:
@@ -32,8 +54,12 @@ async def get_analytics():
             else:
                 total_c = len(svc_checks)
                 down_c = sum(1 for c in svc_checks if c.status == "DOWN")
-                degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
-                uptimes.append(((total_c - down_c - degraded_c) / total_c) * 100)
+                degraded_c = sum(
+                    1 for c in svc_checks if c.status == "DEGRADED"
+                )
+                uptimes.append(
+                    ((total_c - down_c - degraded_c) / total_c) * 100
+                )
         overall_uptime = round(sum(uptimes) / len(uptimes), 2)
     else:
         overall_uptime = 100.0
@@ -56,21 +82,23 @@ async def get_analytics():
     name_map = {s.id: s.name for s in services}
 
     relevant = sorted(
-        [e for e in events if e["type"] in incident_types],
-        key=lambda e: e["created_at"],
+        [e for e in events if e.type in incident_types],
+        key=lambda e: e.created_at,
     )[-20:]
 
-    def _fmt_time(value: datetime | str) -> str:
+    def _fmt_time(value) -> str:
         if isinstance(value, datetime):
             return value.strftime("%H:%M")
         return str(value)[:5]
 
     incidents = [
         {
-            "time": _fmt_time(e["created_at"]),
-            "service_name": name_map.get(e["service_id"], f"Service {e['service_id']}"),
-            "type": e["type"],
-            "service_id": e["service_id"],
+            "time": _fmt_time(e.created_at),
+            "service_name": name_map.get(
+                e.service_id, f"Service {e.service_id}"
+            ),
+            "type": e.type,
+            "service_id": e.service_id,
         }
         for e in relevant
     ]
@@ -85,16 +113,20 @@ async def get_analytics():
             total_c = len(svc_checks)
             down_c = sum(1 for c in svc_checks if c.status == "DOWN")
             degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
-            uptime_pct = round(((total_c - down_c - degraded_c) / total_c) * 100, 2)
+            uptime_pct = round(
+                ((total_c - down_c - degraded_c) / total_c) * 100, 2
+            )
 
-        services_data.append({
-            "id": s.id,
-            "name": s.name,
-            "url": s.url,
-            "status": s.status,
-            "latency": s.latency,
-            "uptime": uptime_pct,
-        })
+        services_data.append(
+            {
+                "id": s.id,
+                "name": s.name,
+                "url": s.url,
+                "status": s.status,
+                "latency": s.latency,
+                "uptime": uptime_pct,
+            }
+        )
 
     # ---- Health distribution ----
     up_count = sum(1 for s in services if s.status == "UP")

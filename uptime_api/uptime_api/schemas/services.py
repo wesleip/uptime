@@ -20,6 +20,8 @@ class ServicePublicSchema(BaseModel):
     tags: List[str] = []
     method: str = "GET"
     ssl_expires_at: Optional[datetime] = None
+    created_by: Optional[int] = None
+    creator_username: Optional[str] = None
 
 
 class ServiceListPublicSchema(BaseModel):

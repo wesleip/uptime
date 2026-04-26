@@ -1,12 +1,18 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Literal
 from pydantic import BaseModel, model_validator
+
+MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET"]
 
 
 class ServiceSchema(BaseModel):
     name: str
     url: str
     tags: List[str] = []
+    monitor_type: MonitorType = "HTTP"
+    tcp_port: Optional[int] = None
+    slack_webhook_url: Optional[str] = None
+    discord_webhook_url: Optional[str] = None
 
 
 class ServicePublicSchema(BaseModel):
@@ -19,9 +25,14 @@ class ServicePublicSchema(BaseModel):
     paused: bool = False
     tags: List[str] = []
     method: str = "GET"
+    monitor_type: str = "HTTP"
+    tcp_port: Optional[int] = None
     ssl_expires_at: Optional[datetime] = None
+    domain_expires_at: Optional[datetime] = None
     created_by: Optional[int] = None
     creator_username: Optional[str] = None
+    slack_webhook_url: Optional[str] = None
+    discord_webhook_url: Optional[str] = None
 
 
 class ServiceListPublicSchema(BaseModel):
@@ -29,13 +40,11 @@ class ServiceListPublicSchema(BaseModel):
 
 
 class ServiceConfigSchema(BaseModel):
-    # timing overrides (None = use global)
     check_interval: Optional[int] = None
     timeout: Optional[int] = None
     max_retries: Optional[int] = None
     up_latency: Optional[int] = None
     degraded_latency: Optional[int] = None
-    # advanced check options
     method: str = "GET"
     expected_status_codes: List[int] = []
     keyword: Optional[str] = None
@@ -71,3 +80,39 @@ class MaintenanceWindowPublic(BaseModel):
     reason: str
     created_at: datetime
     active: bool
+
+
+class IncidentUpdateCreate(BaseModel):
+    message: str
+    status: Literal["INVESTIGATING", "IDENTIFIED", "MONITORING", "RESOLVED"]
+
+
+class IncidentCreate(BaseModel):
+    title: str
+    status: Literal["INVESTIGATING", "IDENTIFIED", "MONITORING", "RESOLVED"] = "INVESTIGATING"
+    message: str = ""
+
+
+class IncidentPublic(BaseModel):
+    id: int
+    service_id: int
+    title: str
+    status: str
+    created_at: datetime
+    resolved_at: Optional[datetime] = None
+    updates: List[dict] = []
+
+
+class StatusPageCreate(BaseModel):
+    slug: str
+    title: str
+    description: str = ""
+    service_ids: List[int] = []
+
+
+class StatusPagePublic(BaseModel):
+    id: int
+    slug: str
+    title: str
+    description: str
+    service_ids: List[int]

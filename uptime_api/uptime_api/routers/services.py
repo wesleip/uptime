@@ -9,18 +9,25 @@ from uptime_api.auth.dependencies import get_current_user, get_db
 from uptime_api.database.models import (
     CheckORM,
     EventORM,
+    IncidentORM,
     MaintenanceWindowORM,
     ServiceORM,
     SettingsORM,
+    StatusPageORM,
     UserORM,
 )
 from uptime_api.schemas.services import (
+    IncidentCreate,
+    IncidentPublic,
+    IncidentUpdateCreate,
     MaintenanceWindowCreate,
     MaintenanceWindowPublic,
     ServiceConfigSchema,
     ServiceListPublicSchema,
     ServicePublicSchema,
     ServiceSchema,
+    StatusPageCreate,
+    StatusPagePublic,
 )
 
 router = APIRouter()
@@ -42,9 +49,14 @@ def _to_public(s: ServiceORM, creator_username: Optional[str] = None) -> Service
         paused=s.paused,
         tags=s.tags or [],
         method=s.method,
+        monitor_type=s.monitor_type or "HTTP",
+        tcp_port=s.tcp_port,
         ssl_expires_at=s.ssl_expires_at,
+        domain_expires_at=s.domain_expires_at,
         created_by=s.created_by,
         creator_username=creator_username,
+        slack_webhook_url=s.slack_webhook_url,
+        discord_webhook_url=s.discord_webhook_url,
     )
 
 
@@ -77,6 +89,10 @@ async def create_service(
         name=service.name,
         url=service.url,
         tags=service.tags,
+        monitor_type=service.monitor_type,
+        tcp_port=service.tcp_port,
+        slack_webhook_url=service.slack_webhook_url,
+        discord_webhook_url=service.discord_webhook_url,
         created_by=current_user.id,
     )
     db.add(new_service)
@@ -152,6 +168,10 @@ async def update_service(
     s.name = service_data.name
     s.url = service_data.url
     s.tags = service_data.tags
+    s.monitor_type = service_data.monitor_type
+    s.tcp_port = service_data.tcp_port
+    s.slack_webhook_url = service_data.slack_webhook_url
+    s.discord_webhook_url = service_data.discord_webhook_url
     await db.commit()
     await db.refresh(s)
     return _to_public(s)
@@ -513,3 +533,221 @@ async def delete_maintenance_window(
         )
     await db.delete(w)
     await db.commit()
+
+
+# =========================================================
+# INCIDENTS
+# =========================================================
+def _incident_to_public(i: IncidentORM) -> IncidentPublic:
+    return IncidentPublic(
+        id=i.id,
+        service_id=i.service_id,
+        title=i.title,
+        status=i.status,
+        created_at=i.created_at,
+        resolved_at=i.resolved_at,
+        updates=i.updates or [],
+    )
+
+
+@router.get("/{service_id}/incidents")
+async def list_incidents(
+    service_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    await _find(db, service_id)
+    result = await db.execute(
+        select(IncidentORM)
+        .where(IncidentORM.service_id == service_id)
+        .order_by(IncidentORM.created_at.desc())
+    )
+    return {"incidents": [_incident_to_public(i) for i in result.scalars().all()]}
+
+
+@router.post("/{service_id}/incidents", status_code=status.HTTP_201_CREATED)
+async def create_incident(
+    service_id: int,
+    data: IncidentCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    await _find(db, service_id)
+    now = datetime.now(timezone.utc)
+    updates = []
+    if data.message:
+        updates.append({"message": data.message, "status": data.status,
+                        "created_at": now.isoformat()})
+    incident = IncidentORM(
+        service_id=service_id,
+        title=data.title,
+        status=data.status,
+        created_at=now,
+        updates=updates,
+    )
+    db.add(incident)
+    await db.commit()
+    await db.refresh(incident)
+    return _incident_to_public(incident)
+
+
+@router.post("/{service_id}/incidents/{incident_id}/updates",
+             status_code=status.HTTP_201_CREATED)
+async def add_incident_update(
+    service_id: int,
+    incident_id: int,
+    data: IncidentUpdateCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(IncidentORM).where(
+            IncidentORM.id == incident_id,
+            IncidentORM.service_id == service_id,
+        )
+    )
+    incident = result.scalar_one_or_none()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+
+    now = datetime.now(timezone.utc)
+    updates = list(incident.updates or [])
+    updates.append({"message": data.message, "status": data.status,
+                    "created_at": now.isoformat()})
+    incident.updates = updates
+    incident.status = data.status
+    if data.status == "RESOLVED":
+        incident.resolved_at = now
+    await db.commit()
+    await db.refresh(incident)
+    return _incident_to_public(incident)
+
+
+@router.delete("/{service_id}/incidents/{incident_id}", status_code=204)
+async def delete_incident(
+    service_id: int,
+    incident_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(IncidentORM).where(
+            IncidentORM.id == incident_id,
+            IncidentORM.service_id == service_id,
+        )
+    )
+    incident = result.scalar_one_or_none()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    await db.delete(incident)
+    await db.commit()
+
+
+# =========================================================
+# STATUS PAGES
+# =========================================================
+@router.get("/status-pages", tags=["status-pages"])
+async def list_status_pages(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM))
+    pages = result.scalars().all()
+    return {"pages": [StatusPagePublic(
+        id=p.id, slug=p.slug, title=p.title,
+        description=p.description, service_ids=p.service_ids or [],
+    ) for p in pages]}
+
+
+@router.post("/status-pages", status_code=status.HTTP_201_CREATED, tags=["status-pages"])
+async def create_status_page(
+    data: StatusPageCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    existing = await db.execute(
+        select(StatusPageORM).where(StatusPageORM.slug == data.slug)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="Slug already in use")
+    page = StatusPageORM(
+        slug=data.slug,
+        title=data.title,
+        description=data.description,
+        service_ids=data.service_ids,
+        created_by=current_user.id,
+    )
+    db.add(page)
+    await db.commit()
+    await db.refresh(page)
+    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
+                            description=page.description, service_ids=page.service_ids or [])
+
+
+@router.put("/status-pages/{page_id}", tags=["status-pages"])
+async def update_status_page(
+    page_id: int,
+    data: StatusPageCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+    page.title = data.title
+    page.description = data.description
+    page.service_ids = data.service_ids
+    await db.commit()
+    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
+                            description=page.description, service_ids=page.service_ids or [])
+
+
+@router.delete("/status-pages/{page_id}", status_code=204, tags=["status-pages"])
+async def delete_status_page(
+    page_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+    await db.delete(page)
+    await db.commit()
+
+
+# =========================================================
+# DATA EXPORT
+# =========================================================
+@router.get("/{service_id}/export")
+async def export_service_data(
+    service_id: int,
+    fmt: str = Query("json", pattern="^(json|csv)$"),
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    from fastapi.responses import StreamingResponse
+    import csv, io
+
+    await _find(db, service_id)
+    result = await db.execute(
+        select(CheckORM)
+        .where(CheckORM.service_id == service_id)
+        .order_by(CheckORM.timestamp.asc())
+    )
+    checks = result.scalars().all()
+    rows = [{"timestamp": c.timestamp.isoformat(), "status": c.status,
+             "latency": c.latency} for c in checks]
+
+    if fmt == "csv":
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=["timestamp", "status", "latency"])
+        writer.writeheader()
+        writer.writerows(rows)
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=service_{service_id}.csv"},
+        )
+    return {"service_id": service_id, "checks": rows}

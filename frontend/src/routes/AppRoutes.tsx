@@ -8,6 +8,8 @@ import ServiceDetails from "../pages/Services/ServiceDetails";
 import ListService from "../pages/Services/ListServices";
 import ListData from "../pages/Data/Analytics";
 import Settings from "../pages/Settings/Settings";
+import StatusPages from "../pages/StatusPages/StatusPages";
+import StatusPage from "../pages/Public/StatusPage";
 import Layout from "../components/layout/Layout";
 import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
@@ -18,6 +20,7 @@ export default function AppRoutes() {
       <Route path="/" element={<Login />} />
       <Route path="/setup" element={<Setup />} />
       <Route path="/change-password" element={<ChangePassword />} />
+      <Route path="/status/:slug" element={<StatusPage />} />
 
       <Route element={<PrivateRoute />}>
         <Route element={<Layout />}>
@@ -31,6 +34,7 @@ export default function AppRoutes() {
           <Route element={<AdminRoute />}>
             <Route path="/list-users" element={<ListUsers />} />
             <Route path="/analytics" element={<ListData />} />
+            <Route path="/status-pages" element={<StatusPages />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -64,6 +64,19 @@ class ServiceORM(Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # monitor type
+    monitor_type: Mapped[str] = mapped_column(String(20), default="HTTP")
+    tcp_port: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # domain expiry
+    domain_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    domain_last_checked: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # per-service notification overrides
+    slack_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    discord_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
 
 
 class CheckORM(Base):
@@ -122,3 +135,34 @@ class SettingsORM(Base):
     notify_down: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_degraded: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
+    slack_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
+    discord_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
+
+
+class IncidentORM(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE")
+    )
+    title: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(50), default="INVESTIGATING")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updates: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class StatusPageORM(Base):
+    __tablename__ = "status_pages"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    service_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

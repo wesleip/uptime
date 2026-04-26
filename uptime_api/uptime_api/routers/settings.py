@@ -28,13 +28,13 @@ class SettingsPayload(BaseModel):
     notify_down: bool
     notify_degraded: bool
     notify_recovery: bool
+    slack_webhook_url: str = ""
+    discord_webhook_url: str = ""
 
     @model_validator(mode="after")
     def validate_latency_order(self):
         if self.degraded_latency <= self.up_latency:
-            raise ValueError(
-                "degraded_latency must be greater than up_latency"
-            )
+            raise ValueError("degraded_latency must be greater than up_latency")
         return self
 
 
@@ -57,6 +57,8 @@ async def get_settings(
         "notify_down": s.notify_down,
         "notify_degraded": s.notify_degraded,
         "notify_recovery": s.notify_recovery,
+        "slack_webhook_url": s.slack_webhook_url or "",
+        "discord_webhook_url": s.discord_webhook_url or "",
     }
 
 
@@ -81,6 +83,8 @@ async def update_settings(
     s.notify_down = payload.notify_down
     s.notify_degraded = payload.notify_degraded
     s.notify_recovery = payload.notify_recovery
+    s.slack_webhook_url = payload.slack_webhook_url
+    s.discord_webhook_url = payload.discord_webhook_url
     await db.commit()
     return {"message": "Settings updated"}
 

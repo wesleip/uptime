@@ -2,7 +2,8 @@ import asyncio
 import socket
 import ssl
 import time
-from dataclasses import dataclass
+import struct
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import urlparse
@@ -22,11 +23,12 @@ from uptime_api.database.models import (
 BR_TZ = timezone(timedelta(hours=-3))
 
 DOWN_FAILURE_THRESHOLD = 3
-SSL_CHECK_INTERVAL = 3600  # re-check SSL every hour
+SSL_CHECK_INTERVAL = 3600
+DOMAIN_CHECK_INTERVAL = 86400  # once a day
 
 
 # =========================================================
-# SNAPSHOTS — copies of ORM data so we can release the session
+# SNAPSHOTS
 # =========================================================
 @dataclass
 class ServiceSnapshot:
@@ -35,6 +37,8 @@ class ServiceSnapshot:
     status: str
     failure_count: int
     paused: bool
+    monitor_type: str
+    tcp_port: Optional[int]
     method: str
     expected_status_codes: list
     keyword: Optional[str]
@@ -47,6 +51,9 @@ class ServiceSnapshot:
     check_interval: int
     last_check: Optional[datetime]
     ssl_last_checked: Optional[datetime]
+    domain_last_checked: Optional[datetime]
+    slack_webhook_url: Optional[str]
+    discord_webhook_url: Optional[str]
 
 
 @dataclass
@@ -56,6 +63,12 @@ class SettingsSnapshot:
     max_retries: int = 3
     up_latency: int = 200
     degraded_latency: int = 800
+    webhook_url: str = ""
+    notify_down: bool = True
+    notify_degraded: bool = True
+    notify_recovery: bool = True
+    slack_webhook_url: str = ""
+    discord_webhook_url: str = ""
 
 
 # =========================================================
@@ -79,26 +92,81 @@ def _is_in_maintenance(windows, service_id: int, now: datetime) -> bool:
     for w in windows:
         if w.service_id != service_id:
             continue
-        start = (
-            w.start_at
-            if w.start_at.tzinfo
-            else w.start_at.replace(tzinfo=timezone.utc)
-        )
-        end = (
-            w.end_at
-            if w.end_at.tzinfo
-            else w.end_at.replace(tzinfo=timezone.utc)
-        )
+        start = w.start_at if w.start_at.tzinfo else w.start_at.replace(tzinfo=timezone.utc)
+        end = w.end_at if w.end_at.tzinfo else w.end_at.replace(tzinfo=timezone.utc)
         if start <= now_utc <= end:
             return True
     return False
 
 
 # =========================================================
-# SSL CERTIFICATE CHECK
+# NOTIFICATIONS
+# =========================================================
+async def _send_webhook(url: str, payload: dict):
+    if not url:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            await client.post(url, json=payload)
+    except Exception:
+        pass
+
+
+async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
+                  prev_status: str, new_status: str):
+    if prev_status == new_status:
+        return
+
+    is_down = new_status == "DOWN"
+    is_degraded = new_status == "DEGRADED"
+    is_recovery = new_status == "UP" and prev_status in ("DOWN", "DEGRADED")
+
+    if is_down and not g.notify_down:
+        return
+    if is_degraded and not g.notify_degraded:
+        return
+    if is_recovery and not g.notify_recovery:
+        return
+
+    color_map = {"DOWN": "#ef4444", "DEGRADED": "#f59e0b", "UP": "#22c55e"}
+    color = color_map.get(new_status, "#6b7280")
+    emoji = {"DOWN": "🔴", "DEGRADED": "🟡", "UP": "🟢"}.get(new_status, "⚪")
+    msg = f"{emoji} **{snap.url}** is now **{new_status}**"
+
+    # Generic webhook
+    webhook_url = g.webhook_url
+    if webhook_url:
+        await _send_webhook(webhook_url, {
+            "service_id": snap.id, "url": snap.url,
+            "status": new_status, "previous_status": prev_status,
+        })
+
+    # Slack
+    slack_url = snap.slack_webhook_url or g.slack_webhook_url
+    if slack_url:
+        await _send_webhook(slack_url, {
+            "text": f"{emoji} *{snap.url}* is now *{new_status}*",
+            "attachments": [{"color": color, "text": f"Previous: {prev_status}"}],
+        })
+
+    # Discord
+    discord_url = snap.discord_webhook_url or g.discord_webhook_url
+    if discord_url:
+        await _send_webhook(discord_url, {
+            "embeds": [{
+                "title": f"{emoji} Service status changed",
+                "description": msg,
+                "color": int(color.lstrip("#"), 16),
+                "fields": [{"name": "Previous", "value": prev_status, "inline": True},
+                           {"name": "Current", "value": new_status, "inline": True}],
+            }]
+        })
+
+
+# =========================================================
+# SSL CHECK
 # =========================================================
 def _get_ssl_expiry_sync(url: str):
-    """Blocking — run in executor."""
     try:
         hostname = urlparse(url).hostname
         if not hostname:
@@ -118,13 +186,9 @@ async def _check_ssl(snap: ServiceSnapshot):
     if not snap.url.startswith("https://"):
         return None
     if snap.ssl_last_checked:
-        last = (
-            snap.ssl_last_checked
-            if snap.ssl_last_checked.tzinfo
-            else snap.ssl_last_checked.replace(tzinfo=timezone.utc)
-        )
-        elapsed = (datetime.now(timezone.utc) - last).total_seconds()
-        if elapsed < SSL_CHECK_INTERVAL:
+        last = snap.ssl_last_checked if snap.ssl_last_checked.tzinfo else \
+               snap.ssl_last_checked.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - last).total_seconds() < SSL_CHECK_INTERVAL:
             return None
     loop = asyncio.get_event_loop()
     expiry = await loop.run_in_executor(None, _get_ssl_expiry_sync, snap.url)
@@ -132,15 +196,42 @@ async def _check_ssl(snap: ServiceSnapshot):
 
 
 # =========================================================
+# DOMAIN EXPIRY CHECK
+# =========================================================
+def _get_domain_expiry_sync(url: str) -> Optional[datetime]:
+    try:
+        import whois as pythonwhois
+        hostname = urlparse(url).hostname or ""
+        # strip subdomains to get registrable domain
+        parts = hostname.split(".")
+        domain = ".".join(parts[-2:]) if len(parts) >= 2 else hostname
+        w = pythonwhois.whois(domain)
+        exp = w.expiration_date
+        if isinstance(exp, list):
+            exp = exp[0]
+        if isinstance(exp, datetime):
+            return exp.replace(tzinfo=timezone.utc) if not exp.tzinfo else exp
+    except Exception:
+        pass
+    return None
+
+
+async def _check_domain(snap: ServiceSnapshot):
+    if snap.domain_last_checked:
+        last = snap.domain_last_checked if snap.domain_last_checked.tzinfo else \
+               snap.domain_last_checked.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - last).total_seconds() < DOMAIN_CHECK_INTERVAL:
+            return None
+    loop = asyncio.get_event_loop()
+    expiry = await loop.run_in_executor(None, _get_domain_expiry_sync, snap.url)
+    return {"expires_at": expiry, "checked_at": datetime.now(timezone.utc)}
+
+
+# =========================================================
 # STATUS RULE
 # =========================================================
-def calculate_status(
-    success,
-    latency,
-    failure_count,
-    snap: ServiceSnapshot,
-    http_error=False,
-) -> str:
+def calculate_status(success, latency, failure_count, snap: ServiceSnapshot,
+                     http_error=False) -> str:
     if not success:
         if http_error:
             return "DOWN"
@@ -157,57 +248,32 @@ def calculate_status(
 
 
 # =========================================================
-# HTTP CHECK (with retry)
+# HTTP CHECK
 # =========================================================
 async def _http_check(snap: ServiceSnapshot) -> dict:
     method = (snap.method or "GET").upper()
-    headers = snap.request_headers or {}
-    body = snap.request_body
-    expected_codes = snap.expected_status_codes or []
-    keyword = snap.keyword
     last_error = "Unknown"
 
     for _ in range(snap.max_retries):
         try:
             start = time.perf_counter()
-            async with httpx.AsyncClient(
-                timeout=snap.timeout, follow_redirects=True
-            ) as client:
+            async with httpx.AsyncClient(timeout=snap.timeout, follow_redirects=True) as client:
                 response = await client.request(
-                    method, snap.url, headers=headers, content=body
+                    method, snap.url,
+                    headers=snap.request_headers or {},
+                    content=snap.request_body,
                 )
             latency = round((time.perf_counter() - start) * 1000, 2)
-
-            ok = (
-                response.status_code in expected_codes
-                if expected_codes
-                else 200 <= response.status_code < 300
-            )
+            expected = snap.expected_status_codes or []
+            ok = response.status_code in expected if expected else 200 <= response.status_code < 300
             if not ok:
-                return {
-                    "success": False,
-                    "status_code": response.status_code,
-                    "error": f"HTTP {response.status_code}",
-                    "latency": latency,
-                }
-
-            if keyword and keyword not in response.text:
-                return {
-                    "success": False,
-                    "error": f"Keyword '{keyword}' not found",
-                    "latency": latency,
-                }
-
+                return {"success": False, "status_code": response.status_code,
+                        "error": f"HTTP {response.status_code}", "latency": latency}
+            if snap.keyword and snap.keyword not in response.text:
+                return {"success": False, "error": f"Keyword not found", "latency": latency}
             return {"success": True, "latency": latency}
-
         except httpx.TimeoutException:
             last_error = "Request timed out"
-        except httpx.TooManyRedirects:
-            return {
-                "success": False,
-                "error": "Too many redirects",
-                "latency": None,
-            }
         except httpx.ConnectError as e:
             last_error = f"Connection failed: {e}"
         except Exception as e:
@@ -217,19 +283,90 @@ async def _http_check(snap: ServiceSnapshot) -> dict:
 
 
 # =========================================================
+# TCP CHECK
+# =========================================================
+async def _tcp_check(snap: ServiceSnapshot) -> dict:
+    host = urlparse(snap.url).hostname or snap.url
+    port = snap.tcp_port or 80
+    try:
+        start = time.perf_counter()
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port), timeout=snap.timeout
+        )
+        latency = round((time.perf_counter() - start) * 1000, 2)
+        writer.close()
+        await writer.wait_closed()
+        return {"success": True, "latency": latency}
+    except asyncio.TimeoutError:
+        return {"success": False, "error": "TCP timeout", "latency": None}
+    except Exception as e:
+        return {"success": False, "error": str(e), "latency": None}
+
+
+# =========================================================
+# ICMP PING CHECK  (raw socket — needs root in container)
+# =========================================================
+async def _icmp_check(snap: ServiceSnapshot) -> dict:
+    host = urlparse(snap.url).hostname or snap.url
+
+    def _ping_sync(host: str, timeout: int) -> dict:
+        try:
+            # Use system ping via subprocess as fallback (no root needed)
+            import subprocess, re
+            result = subprocess.run(
+                ["ping", "-c", "1", "-W", str(timeout), host],
+                capture_output=True, text=True, timeout=timeout + 2
+            )
+            if result.returncode == 0:
+                match = re.search(r"time=(\d+\.?\d*)", result.stdout)
+                latency = float(match.group(1)) if match else 0.0
+                return {"success": True, "latency": latency}
+            return {"success": False, "error": "Host unreachable", "latency": None}
+        except Exception as e:
+            return {"success": False, "error": str(e), "latency": None}
+
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _ping_sync, host, snap.timeout)
+
+
+# =========================================================
+# WEBSOCKET CHECK
+# =========================================================
+async def _websocket_check(snap: ServiceSnapshot) -> dict:
+    try:
+        import websockets
+        start = time.perf_counter()
+        async with websockets.connect(snap.url, open_timeout=snap.timeout) as ws:
+            latency = round((time.perf_counter() - start) * 1000, 2)
+            return {"success": True, "latency": latency}
+    except ImportError:
+        return {"success": False, "error": "websockets not installed", "latency": None}
+    except Exception as e:
+        return {"success": False, "error": str(e), "latency": None}
+
+
+async def _do_check(snap: ServiceSnapshot) -> dict:
+    mt = (snap.monitor_type or "HTTP").upper()
+    if mt == "TCP":
+        return await _tcp_check(snap)
+    if mt == "ICMP":
+        return await _icmp_check(snap)
+    if mt == "WEBSOCKET":
+        return await _websocket_check(snap)
+    return await _http_check(snap)
+
+
+# =========================================================
 # MAIN MONITOR TICK
 # =========================================================
 async def _tick():
     now = datetime.now(BR_TZ)
 
-    # Phase 1: Load all data in a read-only session
     async with AsyncSessionLocal() as session:
         svc_result = await session.execute(select(ServiceORM))
         orm_services = svc_result.scalars().all()
 
-        stg_result = await session.execute(
-            select(SettingsORM).where(SettingsORM.id == 1)
-        )
+        stg_result = await session.execute(select(SettingsORM).where(SettingsORM.id == 1))
         settings_orm = stg_result.scalar_one_or_none()
         if not settings_orm:
             return
@@ -243,15 +380,20 @@ async def _tick():
             max_retries=settings_orm.max_retries,
             up_latency=settings_orm.up_latency,
             degraded_latency=settings_orm.degraded_latency,
+            webhook_url=settings_orm.webhook_url or "",
+            notify_down=settings_orm.notify_down,
+            notify_degraded=settings_orm.notify_degraded,
+            notify_recovery=settings_orm.notify_recovery,
+            slack_webhook_url=settings_orm.slack_webhook_url or "",
+            discord_webhook_url=settings_orm.discord_webhook_url or "",
         )
 
         snapshots = [
             ServiceSnapshot(
-                id=s.id,
-                url=s.url,
-                status=s.status,
-                failure_count=s.failure_count or 0,
-                paused=s.paused,
+                id=s.id, url=s.url, status=s.status,
+                failure_count=s.failure_count or 0, paused=s.paused,
+                monitor_type=s.monitor_type or "HTTP",
+                tcp_port=s.tcp_port,
                 method=s.method or "GET",
                 expected_status_codes=s.expected_status_codes or [],
                 keyword=s.keyword,
@@ -264,114 +406,81 @@ async def _tick():
                 check_interval=_eff(s.check_interval, g.check_interval),
                 last_check=s.last_check,
                 ssl_last_checked=s.ssl_last_checked,
+                domain_last_checked=s.domain_last_checked,
+                slack_webhook_url=s.slack_webhook_url,
+                discord_webhook_url=s.discord_webhook_url,
             )
             for s in orm_services
         ]
 
-        # Snapshot maintenance windows (the ORM list will detach)
         maintenance_snap = [
-            type(
-                "MW",
-                (),
-                {
-                    "service_id": w.service_id,
-                    "start_at": w.start_at,
-                    "end_at": w.end_at,
-                },
-            )()
+            type("MW", (), {"service_id": w.service_id,
+                            "start_at": w.start_at, "end_at": w.end_at})()
             for w in maintenance_windows
         ]
 
-    due = [
-        snap
-        for snap in snapshots
-        if not snap.paused
-        and (_due_for_check(snap, now) or snap.status == "MAINTENANCE")
-    ]
+    due = [s for s in snapshots if not s.paused and
+           (_due_for_check(s, now) or s.status == "MAINTENANCE")]
     if not due:
         return
 
-    # Phase 2: Do HTTP + SSL checks concurrently (no DB)
-    http_results = await asyncio.gather(
-        *[_http_check(snap) for snap in due], return_exceptions=True
-    )
-    ssl_results = await asyncio.gather(
-        *[_check_ssl(snap) for snap in due], return_exceptions=True
-    )
+    check_results = await asyncio.gather(*[_do_check(s) for s in due], return_exceptions=True)
+    ssl_results = await asyncio.gather(*[_check_ssl(s) for s in due], return_exceptions=True)
+    domain_results = await asyncio.gather(*[_check_domain(s) for s in due], return_exceptions=True)
 
-    # Phase 3: Apply results to DB in a write session
     async with AsyncSessionLocal() as session:
         async with session.begin():
-            for snap, http_result, ssl_result in zip(
-                due, http_results, ssl_results
+            for snap, check_result, ssl_result, domain_result in zip(
+                due, check_results, ssl_results, domain_results
             ):
-                if isinstance(http_result, Exception):
+                if isinstance(check_result, Exception):
                     continue
 
                 service = await session.get(ServiceORM, snap.id)
                 if service is None:
                     continue
 
-                # Maintenance window check
                 in_maint = _is_in_maintenance(maintenance_snap, snap.id, now)
                 if in_maint:
                     if service.status != "MAINTENANCE":
                         service.status = "MAINTENANCE"
-                        session.add(
-                            EventORM(
-                                service_id=snap.id,
-                                type="MAINTENANCE",
-                                created_at=datetime.now(timezone.utc),
-                            )
-                        )
+                        session.add(EventORM(service_id=snap.id, type="MAINTENANCE",
+                                             created_at=datetime.now(timezone.utc)))
                     continue
 
                 prev_status = service.status
 
-                if http_result["success"]:
+                if check_result["success"]:
                     service.failure_count = 0
-                    service.latency = http_result["latency"]
+                    service.latency = check_result["latency"]
                     service.last_check = now
-                    new_status = calculate_status(
-                        True, http_result["latency"], 0, snap
-                    )
+                    new_status = calculate_status(True, check_result["latency"], 0, snap)
                 else:
                     service.failure_count = (service.failure_count or 0) + 1
-                    service.latency = http_result.get("latency")
+                    service.latency = check_result.get("latency")
                     service.last_check = now
-                    http_error = "status_code" in http_result
                     new_status = calculate_status(
-                        False,
-                        service.latency,
-                        service.failure_count,
-                        snap,
-                        http_error,
+                        False, service.latency, service.failure_count,
+                        snap, "status_code" in check_result
                     )
 
                 service.status = new_status
 
-                # SSL update
                 if ssl_result and not isinstance(ssl_result, Exception):
                     service.ssl_expires_at = ssl_result["expires_at"]
                     service.ssl_last_checked = ssl_result["checked_at"]
 
-                session.add(
-                    CheckORM(
-                        service_id=snap.id,
-                        status=new_status,
-                        latency=service.latency,
-                        timestamp=now,
-                    )
-                )
+                if domain_result and not isinstance(domain_result, Exception):
+                    service.domain_expires_at = domain_result["expires_at"]
+                    service.domain_last_checked = domain_result["checked_at"]
+
+                session.add(CheckORM(service_id=snap.id, status=new_status,
+                                     latency=service.latency, timestamp=now))
 
                 if prev_status != new_status:
-                    session.add(
-                        EventORM(
-                            service_id=snap.id,
-                            type=new_status,
-                            created_at=datetime.now(timezone.utc),
-                        )
-                    )
+                    session.add(EventORM(service_id=snap.id, type=new_status,
+                                         created_at=datetime.now(timezone.utc)))
+                    await _notify(snap, g, prev_status, new_status)
 
 
 async def monitor_loop():

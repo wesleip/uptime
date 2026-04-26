@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 
+type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
+
 interface Service {
   id?: number;
   name: string;
   url: string;
   status?: string;
-  latency?: number | null;
-  lastCheck?: string | null;
   tags?: string[];
+  monitor_type?: MonitorType;
+  tcp_port?: number | null;
+  slack_webhook_url?: string | null;
+  discord_webhook_url?: string | null;
 }
 
 interface Props {
@@ -17,12 +21,40 @@ interface Props {
   service?: Service | null;
 }
 
+const MONITOR_TYPES: { value: MonitorType; label: string; hint: string }[] = [
+  { value: "HTTP",      label: "HTTP / HTTPS", hint: "Web endpoint or REST API" },
+  { value: "TCP",       label: "TCP Port",     hint: "Open port check (DB, SMTP, etc.)" },
+  { value: "ICMP",      label: "ICMP Ping",    hint: "Network reachability" },
+  { value: "WEBSOCKET", label: "WebSocket",    hint: "WS / WSS endpoint" },
+];
+
+function urlPlaceholder(type: MonitorType) {
+  if (type === "TCP") return "192.168.1.1 or hostname";
+  if (type === "ICMP") return "192.168.1.1 or hostname";
+  if (type === "WEBSOCKET") return "wss://socket.example.com";
+  return "https://api.example.com";
+}
+
+function validateUrl(url: string, type: MonitorType): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return "URL / host is required.";
+  if (type === "HTTP" && !/^https?:\/\/.+/.test(trimmed))
+    return "URL must start with http:// or https://";
+  if (type === "WEBSOCKET" && !/^wss?:\/\/.+/.test(trimmed))
+    return "URL must start with ws:// or wss://";
+  return null;
+}
+
 export default function ServiceModal({ isOpen, onClose, onSave, service }: Props) {
   const isEdit = !!service;
 
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [monitorType, setMonitorType] = useState<MonitorType>("HTTP");
+  const [tcpPort, setTcpPort] = useState("");
+  const [slackUrl, setSlackUrl] = useState("");
+  const [discordUrl, setDiscordUrl] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -30,56 +62,42 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setName(service.name);
       setUrl(service.url);
       setTagsInput((service.tags || []).join(", "));
+      setMonitorType(service.monitor_type || "HTTP");
+      setTcpPort(service.tcp_port ? String(service.tcp_port) : "");
+      setSlackUrl(service.slack_webhook_url || "");
+      setDiscordUrl(service.discord_webhook_url || "");
     } else {
-      setName("");
-      setUrl("");
-      setTagsInput("");
+      setName(""); setUrl(""); setTagsInput("");
+      setMonitorType("HTTP"); setTcpPort("");
+      setSlackUrl(""); setDiscordUrl("");
     }
     setError("");
   }, [service, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   function handleSubmit() {
-    if (!name.trim()) {
-      setError("Service name is required.");
-      return;
-    }
-    if (!url.trim()) {
-      setError("URL is required.");
-      return;
-    }
-    if (!/^https?:\/\/.+/.test(url.trim())) {
-      setError("URL must start with http:// or https://");
-      return;
-    }
+    if (!name.trim()) { setError("Service name is required."); return; }
+    const urlErr = validateUrl(url, monitorType);
+    if (urlErr) { setError(urlErr); return; }
+    if (monitorType === "TCP" && !tcpPort) { setError("TCP port is required."); return; }
 
-    const tags = tagsInput
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-
+    const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
     const payload: Service = {
-      name: name.trim(),
-      url: url.trim(),
-      tags,
+      name: name.trim(), url: url.trim(), tags,
+      monitor_type: monitorType,
+      tcp_port: tcpPort ? Number(tcpPort) : null,
+      slack_webhook_url: slackUrl.trim() || null,
+      discord_webhook_url: discordUrl.trim() || null,
     };
-
-    if (isEdit && service?.id) {
-      onSave({ ...payload, id: service.id }, true);
-    } else {
-      onSave(payload, false);
-    }
-
+    onSave(isEdit && service?.id ? { ...payload, id: service.id } : payload, isEdit);
     onClose();
   }
 
@@ -87,16 +105,13 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
 
-      <div className="relative w-full max-w-md bg-surface border border-neutral-medium rounded-xl shadow-xl p-6">
+      <div className="relative w-full max-w-md bg-surface border border-neutral-medium rounded-xl shadow-xl p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-secondary">
             {isEdit ? "Edit Service" : "Create Service"}
           </h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="p-1.5 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors"
-          >
+          <button onClick={onClose} aria-label="Close"
+            className="p-1.5 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -104,55 +119,96 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
         </div>
 
         <div className="space-y-3">
+          {/* Monitor type */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">Monitor type</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {MONITOR_TYPES.map((mt) => (
+                <button
+                  key={mt.value}
+                  type="button"
+                  onClick={() => { setMonitorType(mt.value); setError(""); }}
+                  className={`p-2 text-left rounded-lg border transition-colors ${
+                    monitorType === mt.value
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-neutral-medium text-secondary-light hover:border-neutral-medium hover:bg-neutral-light"
+                  }`}
+                >
+                  <p className="text-xs font-medium">{mt.label}</p>
+                  <p className="text-[10px] opacity-70 mt-0.5">{mt.hint}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Name */}
           <div>
             <label className="text-xs text-secondary-light mb-1 block">Service name</label>
-            <input
-              value={name}
-              onChange={(e) => { setName(e.target.value); setError(""); }}
+            <input value={name} onChange={(e) => { setName(e.target.value); setError(""); }}
               placeholder="My API"
-              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
-            />
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
           </div>
 
-          <div>
-            <label className="text-xs text-secondary-light mb-1 block">URL</label>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => { setUrl(e.target.value); setError(""); }}
-              placeholder="https://api.example.com"
-              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
-            />
-          </div>
-
+          {/* URL / Host */}
           <div>
             <label className="text-xs text-secondary-light mb-1 block">
-              Tags (comma-separated)
+              {monitorType === "TCP" || monitorType === "ICMP" ? "Host / IP" : "URL"}
             </label>
-            <input
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
+            <input value={url} onChange={(e) => { setUrl(e.target.value); setError(""); }}
+              placeholder={urlPlaceholder(monitorType)}
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+          </div>
+
+          {/* TCP port */}
+          {monitorType === "TCP" && (
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">Port</label>
+              <input type="number" min={1} max={65535} value={tcpPort}
+                onChange={(e) => { setTcpPort(e.target.value); setError(""); }}
+                placeholder="5432"
+                className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+            </div>
+          )}
+
+          {/* Tags */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">Tags (comma-separated)</label>
+            <input value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
               placeholder="api, production, payment"
-              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
-            />
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+          </div>
+
+          {/* Notifications override */}
+          <div className="pt-1 border-t border-neutral-medium">
+            <p className="text-xs font-medium text-secondary-light mb-2 uppercase tracking-wide">
+              Notifications (overrides global)
+            </p>
+            <div className="space-y-2">
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Slack webhook URL</label>
+                <input value={slackUrl} onChange={(e) => setSlackUrl(e.target.value)}
+                  placeholder="https://hooks.slack.com/..."
+                  className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+              </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Discord webhook URL</label>
+                <input value={discordUrl} onChange={(e) => setDiscordUrl(e.target.value)}
+                  placeholder="https://discord.com/api/webhooks/..."
+                  className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+              </div>
+            </div>
           </div>
         </div>
 
-        {error && (
-          <p className="mt-3 text-xs text-error">{error}</p>
-        )}
+        {error && <p className="mt-3 text-xs text-error">{error}</p>}
 
         <div className="flex justify-end gap-2 mt-6">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
-          >
+          <button onClick={onClose}
+            className="px-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors">
             Cancel
           </button>
-          <button
-            onClick={handleSubmit}
-            className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors"
-          >
+          <button onClick={handleSubmit}
+            className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors">
             {isEdit ? "Save" : "Create"}
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { IconLayoutDashboard, IconChartBar, IconUsers, IconSettings, IconActivity, IconChartArrows} from "@tabler/icons-react";
+import { IconLayoutDashboard, IconChartBar, IconUsers, IconSettings, IconActivity, IconChartArrows, IconStatusChange } from "@tabler/icons-react";
 
 export const DashboardIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
   <IconLayoutDashboard className={className} stroke={1} />
@@ -22,6 +22,10 @@ export const SettingsIcon = ({ className = "w-5 h-5" }: { className?: string }) 
 
 export const ActivityIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
   <IconActivity className={className} stroke={1} />
+);
+
+export const StatusPageIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
+  <IconStatusChange className={className} stroke={1} />
 );
 
 export { IconChartBar };

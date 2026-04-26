@@ -15,6 +15,8 @@ interface SettingsData {
   notify_down: boolean;
   notify_degraded: boolean;
   notify_recovery: boolean;
+  slack_webhook_url: string;
+  discord_webhook_url: string;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -245,6 +247,27 @@ export default function Settings() {
             className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
           />
         </Field>
+
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Field label="Slack webhook URL" hint="Global Slack notifications (can be overridden per service)">
+            <input
+              type="url"
+              value={form.slack_webhook_url}
+              onChange={(e) => set("slack_webhook_url", e.target.value)}
+              placeholder="https://hooks.slack.com/services/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="Discord webhook URL" hint="Global Discord notifications (can be overridden per service)">
+            <input
+              type="url"
+              value={form.discord_webhook_url}
+              onChange={(e) => set("discord_webhook_url", e.target.value)}
+              placeholder="https://discord.com/api/webhooks/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+        </div>
 
         <div className="mt-4 space-y-3">
           <Toggle

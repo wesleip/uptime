@@ -9,6 +9,7 @@ import {
   UsersIcon,
   SettingsIcon,
   ActivityIcon,
+  StatusPageIcon,
 } from "../icons/SidebarIcons";
 import { useTheme } from "../../contexts/ThemeContext";
 import api from "../../services/api";
@@ -35,11 +36,12 @@ function getInitials(name: string): string {
 }
 
 const ALL_MENU_ITEMS = [
-  { id: "dashboard", label: "Dashboard", icon: <DashboardIcon />, path: "/dashboard", prefix: "/dashboard", adminOnly: false },
-  { id: "services",  label: "Services",  icon: <ActivityIcon />,  path: "/list-services", prefix: "/list-services", adminOnly: false },
-  { id: "users",     label: "Users",     icon: <UsersIcon />,     path: "/list-users",    prefix: "/list-users",    adminOnly: true },
-  { id: "analytics", label: "Analytics", icon: <AnalyticsIcon />, path: "/analytics",     prefix: "/analytics",     adminOnly: true },
-  { id: "settings",  label: "Settings",  icon: <SettingsIcon />,  path: "/settings",      prefix: "/settings",      adminOnly: false },
+  { id: "dashboard",     label: "Dashboard",     icon: <DashboardIcon />,   path: "/dashboard",     prefix: "/dashboard",     adminOnly: false },
+  { id: "services",      label: "Services",      icon: <ActivityIcon />,    path: "/list-services", prefix: "/list-services", adminOnly: false },
+  { id: "users",         label: "Users",         icon: <UsersIcon />,       path: "/list-users",    prefix: "/list-users",    adminOnly: true },
+  { id: "analytics",     label: "Analytics",     icon: <AnalyticsIcon />,   path: "/analytics",     prefix: "/analytics",     adminOnly: true },
+  { id: "status-pages",  label: "Status Pages",  icon: <StatusPageIcon />,  path: "/status-pages",  prefix: "/status-pages",  adminOnly: true },
+  { id: "settings",      label: "Settings",      icon: <SettingsIcon />,    path: "/settings",      prefix: "/settings",      adminOnly: false },
 ];
 
 export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarProps) {

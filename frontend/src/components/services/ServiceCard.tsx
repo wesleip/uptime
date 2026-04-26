@@ -1,6 +1,14 @@
 import { useNavigate } from "react-router-dom";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
+type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
+
+const monitorTypeLabel: Record<MonitorType, string> = {
+  HTTP: "HTTP",
+  TCP: "TCP",
+  ICMP: "ICMP",
+  WEBSOCKET: "WS",
+};
 
 interface Service {
   id: number;
@@ -11,6 +19,7 @@ interface Service {
   lastCheck?: string | null;
   tags?: string[];
   ssl_expires_at?: string | null;
+  monitor_type?: MonitorType | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -76,6 +85,11 @@ export default function ServiceCard({ service }: { service: Service }) {
         <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cfg.badge}`}>
           {cfg.label}
         </span>
+        {service.monitor_type && service.monitor_type !== "HTTP" && (
+          <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
+            {monitorTypeLabel[service.monitor_type]}
+          </span>
+        )}
         <SslBadge ssl_expires_at={service.ssl_expires_at} />
       </div>
 

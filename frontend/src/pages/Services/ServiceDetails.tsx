@@ -35,8 +35,19 @@ interface Service {
   lastCheck?: string | null;
   tags?: string[];
   ssl_expires_at?: string | null;
+  domain_expires_at?: string | null;
+  monitor_type?: string | null;
   method?: string;
   created_by?: number | null;
+}
+
+interface Incident {
+  id: number;
+  title: string;
+  status: "INVESTIGATING" | "IDENTIFIED" | "MONITORING" | "RESOLVED";
+  created_at: string;
+  resolved_at: string | null;
+  updates: { message: string; created_at: string }[];
 }
 
 interface Metric {
@@ -143,6 +154,14 @@ export default function ServiceDetails() {
   const [maintForm, setMaintForm] = useState({ start_at: "", end_at: "", reason: "" });
   const [maintSaving, setMaintSaving] = useState(false);
 
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [showIncidentForm, setShowIncidentForm] = useState(false);
+  const [incidentTitle, setIncidentTitle] = useState("");
+  const [incidentSaving, setIncidentSaving] = useState(false);
+  const [expandedIncident, setExpandedIncident] = useState<number | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<Record<number, string>>({});
+  const [exportLoading, setExportLoading] = useState(false);
+
   const { dark } = useTheme();
   const isPaused = service?.status === "PAUSED";
 
@@ -207,6 +226,13 @@ export default function ServiceDetails() {
     if (!id) return;
     api.get(`/api/v1/services/${id}/maintenance`).then((r) => {
       setMaintenance(r.data.windows || []);
+    });
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    api.get(`/api/v1/services/${id}/incidents`).then((r) => {
+      setIncidents(r.data || []);
     });
   }, [id]);
 
@@ -328,6 +354,51 @@ export default function ServiceDetails() {
     setMaintenance((prev) => prev.filter((w) => w.id !== windowId));
   }
 
+  async function handleCreateIncident() {
+    if (!id || !incidentTitle.trim()) return;
+    setIncidentSaving(true);
+    try {
+      await api.post(`/api/v1/services/${id}/incidents`, { title: incidentTitle.trim() });
+      const r = await api.get(`/api/v1/services/${id}/incidents`);
+      setIncidents(r.data || []);
+      setIncidentTitle("");
+      setShowIncidentForm(false);
+    } finally {
+      setIncidentSaving(false);
+    }
+  }
+
+  async function handleIncidentUpdate(incidentId: number, status: Incident["status"]) {
+    if (!id) return;
+    const message = updateMsg[incidentId] || "";
+    await api.post(`/api/v1/services/${id}/incidents/${incidentId}/updates`, { status, message });
+    const r = await api.get(`/api/v1/services/${id}/incidents`);
+    setIncidents(r.data || []);
+    setUpdateMsg((prev) => ({ ...prev, [incidentId]: "" }));
+  }
+
+  async function handleDeleteIncident(incidentId: number) {
+    if (!id) return;
+    await api.delete(`/api/v1/services/${id}/incidents/${incidentId}`);
+    setIncidents((prev) => prev.filter((inc) => inc.id !== incidentId));
+  }
+
+  async function handleExport(fmt: "json" | "csv") {
+    if (!id) return;
+    setExportLoading(true);
+    try {
+      const r = await api.get(`/api/v1/services/${id}/export?fmt=${fmt}`, { responseType: "blob" });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `service-${id}-checks.${fmt}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportLoading(false);
+    }
+  }
+
   const chartData = isPaused
     ? []
     : metrics.map((m) => ({
@@ -356,6 +427,13 @@ export default function ServiceDetails() {
     if (!service?.ssl_expires_at) return null;
     return Math.ceil(
       (new Date(service.ssl_expires_at).getTime() - Date.now()) / 86400000
+    );
+  })();
+
+  const domainDaysLeft = (() => {
+    if (!service?.domain_expires_at) return null;
+    return Math.ceil(
+      (new Date(service.domain_expires_at).getTime() - Date.now()) / 86400000
     );
   })();
 
@@ -482,7 +560,30 @@ export default function ServiceDetails() {
           )}
         </div>
 
-        <div className="flex gap-2 ml-4">
+        <div className="flex gap-2 ml-4 flex-wrap justify-end">
+          <div className="relative group">
+            <button
+              disabled={exportLoading}
+              className="p-2 rounded-lg bg-neutral-light border border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium transition-colors text-xs font-medium px-3"
+            >
+              Export
+            </button>
+            <div className="absolute right-0 top-full mt-1 w-28 bg-surface border border-neutral-medium rounded-lg shadow-lg z-10 hidden group-hover:block">
+              <button
+                onClick={() => handleExport("json")}
+                className="w-full text-left px-3 py-2 text-xs text-secondary hover:bg-neutral-light transition-colors rounded-t-lg"
+              >
+                JSON
+              </button>
+              <button
+                onClick={() => handleExport("csv")}
+                className="w-full text-left px-3 py-2 text-xs text-secondary hover:bg-neutral-light transition-colors rounded-b-lg"
+              >
+                CSV
+              </button>
+            </div>
+          </div>
+
           <button
             onClick={() => setIsEditing((p) => !p)}
             className="p-2 rounded-lg bg-neutral-light border border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium transition-colors"
@@ -626,6 +727,22 @@ export default function ServiceDetails() {
                   ) : (
                     "checking..."
                   )}
+                </p>
+              )}
+              {domainDaysLeft !== null && (
+                <p>
+                  <span className="text-secondary">Domain expires:</span>{" "}
+                  <span
+                    className={
+                      domainDaysLeft <= 7
+                        ? "text-red-500 font-medium"
+                        : domainDaysLeft <= 30
+                        ? "text-yellow-500 font-medium"
+                        : "text-green-600"
+                    }
+                  >
+                    {domainDaysLeft > 0 ? `in ${domainDaysLeft} days` : "expired"}
+                  </span>
                 </p>
               )}
             </div>
@@ -967,6 +1084,125 @@ export default function ServiceDetails() {
                 </div>
               );
             })
+        )}
+      </div>
+
+      {/* INCIDENTS */}
+      <div className="bg-surface border border-neutral-medium rounded-xl p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <p className="text-sm font-semibold text-secondary">Incidents</p>
+            <p className="text-xs text-secondary-light mt-0.5">Track and communicate ongoing issues</p>
+          </div>
+          <button
+            onClick={() => setShowIncidentForm((p) => !p)}
+            className="px-3 py-1.5 text-xs rounded-md bg-primary text-white hover:bg-primary-dark transition-colors"
+          >
+            {showIncidentForm ? "Cancel" : "+ New incident"}
+          </button>
+        </div>
+
+        {showIncidentForm && (
+          <div className="mb-4 p-4 rounded-lg bg-neutral-light space-y-3">
+            <input
+              value={incidentTitle}
+              onChange={(e) => setIncidentTitle(e.target.value)}
+              placeholder="Incident title (e.g. API response errors)"
+              className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+            <div className="flex justify-end">
+              <button
+                onClick={handleCreateIncident}
+                disabled={incidentSaving || !incidentTitle.trim()}
+                className="px-4 py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark disabled:opacity-50 transition-colors"
+              >
+                {incidentSaving ? "Creating..." : "Create incident"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {incidents.length === 0 ? (
+          <p className="text-sm text-secondary-light">No incidents reported</p>
+        ) : (
+          <div className="space-y-3">
+            {incidents.map((inc) => {
+              const statusColors: Record<string, string> = {
+                INVESTIGATING: "bg-error/10 text-error",
+                IDENTIFIED: "bg-warning/10 text-warning",
+                MONITORING: "bg-blue-500/10 text-blue-500",
+                RESOLVED: "bg-success/10 text-success",
+              };
+              const isExpanded = expandedIncident === inc.id;
+              return (
+                <div key={inc.id} className="rounded-lg border border-neutral-medium overflow-hidden">
+                  <div
+                    className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-neutral-light transition-colors"
+                    onClick={() => setExpandedIncident(isExpanded ? null : inc.id)}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium flex-shrink-0 ${statusColors[inc.status] ?? ""}`}>
+                        {inc.status}
+                      </span>
+                      <span className="text-sm text-secondary truncate">{inc.title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 ml-2 flex-shrink-0">
+                      <span className="text-xs text-secondary-light">{formatDate(inc.created_at)}</span>
+                      <span className="text-secondary-light text-xs">{isExpanded ? "▲" : "▼"}</span>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="px-4 pb-4 border-t border-neutral-medium space-y-3 pt-3">
+                      {inc.updates.length > 0 && (
+                        <div className="space-y-2">
+                          {inc.updates.map((u, i) => (
+                            <div key={i} className="text-xs text-secondary-light border-l-2 border-neutral-medium pl-3">
+                              <span className="text-secondary font-medium">{u.message || "—"}</span>
+                              <span className="ml-2">{formatDate(u.created_at)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {inc.status !== "RESOLVED" && (
+                        <div className="space-y-2">
+                          <input
+                            value={updateMsg[inc.id] || ""}
+                            onChange={(e) => setUpdateMsg((prev) => ({ ...prev, [inc.id]: e.target.value }))}
+                            placeholder="Update message (optional)"
+                            className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                          />
+                          <div className="flex gap-2 flex-wrap">
+                            {(["IDENTIFIED", "MONITORING", "RESOLVED"] as Incident["status"][])
+                              .filter((s) => s !== inc.status)
+                              .map((s) => (
+                                <button
+                                  key={s}
+                                  onClick={() => handleIncidentUpdate(inc.id, s)}
+                                  className="px-3 py-1.5 text-xs rounded-md bg-neutral-light border border-neutral-medium text-secondary hover:bg-neutral-medium transition-colors"
+                                >
+                                  → {s}
+                                </button>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end">
+                        <button
+                          onClick={() => handleDeleteIncident(inc.id)}
+                          className="text-xs text-error hover:text-red-700 transition-colors"
+                        >
+                          Delete incident
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

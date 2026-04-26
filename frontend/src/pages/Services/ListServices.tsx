@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { IconLayoutGrid, IconList } from "@tabler/icons-react";
+import { IconLayoutGrid, IconList, IconSearch } from "@tabler/icons-react";
+import toast from "react-hot-toast";
 import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
 import api from "../../services/api";
@@ -26,16 +27,22 @@ const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: s
   MAINTENANCE: { dot: "bg-blue-400", badge: "bg-blue-500/15 text-blue-500", label: "MAINTENANCE" },
 };
 
+const PAGE_SIZE = 12;
+
 export default function ListServices() {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
 
-  async function fetchServices() {
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchServices = useCallback(async () => {
     try {
       const response = await api.get("/api/v1/services/");
       setServices(response.data.services);
@@ -44,19 +51,52 @@ export default function ListServices() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  function startPolling() {
+    if (intervalRef.current) return;
+    intervalRef.current = setInterval(fetchServices, 5000);
+  }
+
+  function stopPolling() {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
   }
 
   useEffect(() => {
     fetchServices();
-    const interval = setInterval(fetchServices, 5000);
-    return () => clearInterval(interval);
-  }, []);
+    startPolling();
+
+    function onVisibilityChange() {
+      if (document.hidden) stopPolling();
+      else { fetchServices(); startPolling(); }
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [fetchServices]);
 
   const allTags = Array.from(new Set(services.flatMap((s) => s.tags ?? [])));
 
-  const filtered = activeTag
-    ? services.filter((s) => s.tags?.includes(activeTag))
-    : services;
+  const filtered = services
+    .filter((s) => !activeTag || s.tags?.includes(activeTag))
+    .filter((s) =>
+      !search ||
+      s.name.toLowerCase().includes(search.toLowerCase()) ||
+      s.url.toLowerCase().includes(search.toLowerCase())
+    );
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  // Reset to page 1 when filters change
+  useEffect(() => { setPage(1); }, [activeTag, search]);
 
   function openCreate() {
     setSelectedService(null);
@@ -69,13 +109,16 @@ export default function ListServices() {
         const { id, ...payload } = service;
         const response = await api.put(`/api/v1/services/${id}`, payload);
         setServices((prev) => prev.map((s) => (s.id === id ? response.data : s)));
+        toast.success("Service updated successfully.");
       } else {
         const response = await api.post("/api/v1/services/", service);
         setServices((prev) => [response.data, ...prev]);
+        toast.success("Service added successfully.");
       }
       setIsModalOpen(false);
     } catch (error) {
       console.error("Erro ao salvar serviço:", error);
+      toast.error("Failed to save service. Please try again.");
     }
   }
 
@@ -121,50 +164,100 @@ export default function ListServices() {
         </div>
       </div>
 
-      {/* TAG FILTER */}
-      {allTags.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setActiveTag(null)}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-              activeTag === null
-                ? "bg-primary text-white"
-                : "bg-neutral-light text-secondary hover:bg-neutral-medium"
-            }`}
-          >
-            All
-          </button>
-          {allTags.map((tag) => (
+      {/* SEARCH + TAG FILTER */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <IconSearch size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-light" />
+          <input
+            type="search"
+            placeholder="Search by name or URL..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+          />
+        </div>
+
+        {allTags.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
             <button
-              key={tag}
-              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+              onClick={() => setActiveTag(null)}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                activeTag === tag
+                activeTag === null
                   ? "bg-primary text-white"
                   : "bg-neutral-light text-secondary hover:bg-neutral-medium"
               }`}
             >
-              {tag}
+              All
             </button>
-          ))}
-        </div>
-      )}
+            {allTags.map((tag) => (
+              <button
+                key={tag}
+                onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                  activeTag === tag
+                    ? "bg-primary text-white"
+                    : "bg-neutral-light text-secondary hover:bg-neutral-medium"
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* CONTENT */}
       {loading ? (
-        <div className="text-center text-secondary-light">Loading services...</div>
+        <div className="text-center text-secondary-light py-12">Loading services...</div>
       ) : filtered.length === 0 ? (
-        <div className="text-center text-secondary-light">
-          {activeTag ? `No services tagged "${activeTag}"` : "No services found"}
+        <div className="text-center text-secondary-light py-12">
+          {search
+            ? `No services matching "${search}"`
+            : activeTag
+            ? `No services tagged "${activeTag}"`
+            : "No services found"}
         </div>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {filtered.map((service) => (
+          {paginated.map((service) => (
             <ServiceCard key={service.id} service={service} />
           ))}
         </div>
       ) : (
-        <ServiceList services={filtered} />
+        <ServiceList services={paginated} />
+      )}
+
+      {/* PAGINATION */}
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-40 transition-colors"
+          >
+            Previous
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button
+              key={p}
+              onClick={() => setPage(p)}
+              className={`w-8 h-8 text-sm rounded-lg transition-colors ${
+                p === currentPage
+                  ? "bg-primary text-white"
+                  : "bg-neutral-light text-secondary hover:bg-neutral-medium"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-40 transition-colors"
+          >
+            Next
+          </button>
+        </div>
       )}
 
       {/* MODAL */}

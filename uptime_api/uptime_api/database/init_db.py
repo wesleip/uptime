@@ -3,23 +3,13 @@ import os
 import bcrypt
 from sqlalchemy import select
 
-from uptime_api.database.engine import AsyncSessionLocal, Base, engine
-from uptime_api.database.models import SettingsORM, UserORM
+from uptime_api.database.engine import AsyncSessionLocal
+from uptime_api.database.models import UserORM
 
 
 async def init_db() -> None:
-    """Create all tables and seed default data (idempotent)."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
+    """Seed default data after Alembic has applied all migrations."""
     async with AsyncSessionLocal() as session:
-        # Seed default settings row (id=1)
-        result = await session.execute(
-            select(SettingsORM).where(SettingsORM.id == 1)
-        )
-        if result.scalar_one_or_none() is None:
-            session.add(SettingsORM(id=1))
-
         # Seed admin user only when explicitly requested via env var
         if os.getenv("SEED_ADMIN", "false").lower() == "true":
             result = await session.execute(
@@ -36,5 +26,4 @@ async def init_db() -> None:
                         role="admin",
                     )
                 )
-
-        await session.commit()
+            await session.commit()

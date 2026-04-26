@@ -10,4 +10,4 @@ RUN poetry install --no-root --only main --no-interaction
 COPY uptime_api/ .
 
 EXPOSE 8000
-CMD ["uvicorn", "uptime_api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD alembic upgrade head && uvicorn uptime_api.app:app --host 0.0.0.0 --port 8000

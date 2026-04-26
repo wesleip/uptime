@@ -1,18 +1,20 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
 import Logo from "../../assets/logo.png";
 import Icon from "../../assets/icon.png";
 import { ExitIcon } from "../icons/HeaderIcons";
 import {
   DashboardIcon,
-  ActivityIcon,
+  AnalyticsIcon,
   UsersIcon,
   SettingsIcon,
-  ArrowIcon,
+  ActivityIcon,
 } from "../icons/SidebarIcons";
+import { useTheme } from "../../contexts/ThemeContext";
+import api from "../../services/api";
 
 interface SidebarProps {
   collapsed?: boolean;
-  mobileOpen?: boolean;
   setMobileOpen?: (open: boolean) => void;
 }
 
@@ -21,6 +23,7 @@ interface CurrentUser {
   username: string;
   email: string;
   area: string;
+  role: "admin" | "user";
 }
 
 function getInitials(name: string): string {
@@ -31,9 +34,19 @@ function getInitials(name: string): string {
     .join("");
 }
 
+const ALL_MENU_ITEMS = [
+  { id: "dashboard", label: "Dashboard", icon: <DashboardIcon />, path: "/dashboard", prefix: "/dashboard", adminOnly: false },
+  { id: "services",  label: "Services",  icon: <ActivityIcon />,  path: "/list-services", prefix: "/list-services", adminOnly: false },
+  { id: "users",     label: "Users",     icon: <UsersIcon />,     path: "/list-users",    prefix: "/list-users",    adminOnly: true },
+  { id: "analytics", label: "Analytics", icon: <AnalyticsIcon />, path: "/analytics",     prefix: "/analytics",     adminOnly: true },
+  { id: "settings",  label: "Settings",  icon: <SettingsIcon />,  path: "/settings",      prefix: "/settings",      adminOnly: false },
+];
+
 export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { reloadTheme } = useTheme();
+  const [downCount, setDownCount] = useState(0);
 
   const currentUser: CurrentUser | null = (() => {
     try {
@@ -43,16 +56,31 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
     }
   })();
 
-  const menuItems = [
-    { id: "dashboard", label: "Dashboard", icon: <DashboardIcon />, path: "/dashboard" },
-    { id: "users",     label: "Users",     icon: <UsersIcon />,     path: "/list-users" },
-    { id: "services",  label: "Services",  icon: <ActivityIcon />,  path: "/list-services" },
-    { id: "analytics", label: "Analytics", icon: <ArrowIcon />,     path: "/analytics" },
-    { id: "settings",  label: "Settings",  icon: <SettingsIcon />,  path: "/settings" },
-  ];
+  const isAdmin = currentUser?.role === "admin";
+  const menuItems = ALL_MENU_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+
+  useEffect(() => {
+    function fetchDown() {
+      api.get("/api/v1/services/").then((res) => {
+        const count = (res.data.services as any[]).filter((s) => s.status === "DOWN").length;
+        setDownCount(count);
+      }).catch(() => {});
+    }
+    fetchDown();
+    const id = setInterval(fetchDown, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  function isActive(prefix: string) {
+    if (prefix === "/list-services") {
+      return location.pathname.startsWith("/list-services") || location.pathname.startsWith("/service-details");
+    }
+    return location.pathname === prefix;
+  }
 
   function handleLogout() {
     localStorage.removeItem("currentUser");
+    reloadTheme();
     navigate("/");
   }
 
@@ -74,21 +102,35 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
       {/* NAV */}
       <nav className="flex-1 p-3 space-y-0.5">
         {menuItems.map((item) => {
-          const active = location.pathname === item.path;
+          const active = isActive(item.prefix);
           return (
             <Link
               key={item.id}
               to={item.path}
+              title={collapsed ? item.label : undefined}
               onClick={() => setMobileOpen?.(false)}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150
+                ${collapsed ? "justify-center" : ""}
                 ${active
                   ? "bg-primary/10 text-primary font-medium"
                   : "text-secondary-light hover:bg-surface-hover hover:text-secondary"
                 }`}
             >
-              <span className="w-5 h-5 flex-shrink-0">{item.icon}</span>
+              <span className="w-5 h-5 flex-shrink-0 relative">
+                {item.icon}
+                {item.id === "services" && downCount > 0 && collapsed && (
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-error text-white text-[8px] font-bold flex items-center justify-center">
+                    {downCount > 9 ? "9+" : downCount}
+                  </span>
+                )}
+              </span>
               {!collapsed && (
-                <span className="text-sm">{item.label}</span>
+                <span className="text-sm flex-1">{item.label}</span>
+              )}
+              {!collapsed && item.id === "services" && downCount > 0 && (
+                <span className="ml-auto px-1.5 py-0.5 rounded-full bg-error text-white text-[10px] font-bold leading-none">
+                  {downCount > 99 ? "99+" : downCount}
+                </span>
               )}
             </Link>
           );
@@ -100,7 +142,10 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
         {/* USER INFO */}
         {currentUser && (
           <div className={`flex items-center gap-2.5 px-1 py-1.5 ${collapsed ? "justify-center" : ""}`}>
-            <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center flex-shrink-0 ring-1 ring-primary/20">
+            <div
+              className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center flex-shrink-0 ring-1 ring-primary/20"
+              title={collapsed ? currentUser.username : undefined}
+            >
               <span className="text-xs font-semibold text-primary">
                 {getInitials(currentUser.username)}
               </span>
@@ -121,6 +166,7 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
         {/* LOGOUT */}
         <button
           onClick={handleLogout}
+          title={collapsed ? "Logout" : undefined}
           className={`flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-secondary-light
             hover:text-error hover:bg-error/8 transition-colors duration-150
             ${collapsed ? "justify-center" : ""}`}

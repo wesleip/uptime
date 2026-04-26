@@ -51,7 +51,7 @@ export default function Layout() {
             onClick={() => setMobileOpen(false)}
           />
           <div className="absolute left-0 top-0 h-full">
-            <Sidebar collapsed={false} />
+            <Sidebar collapsed={false} setMobileOpen={setMobileOpen} />
           </div>
         </div>
       )}

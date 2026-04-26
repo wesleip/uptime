@@ -34,9 +34,11 @@ export default function Header({ onMenuClick, onCollapseToggle }: Props) {
         </button>
 
         {/* notifications */}
-        <button className="relative p-2 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors">
+        <button
+          aria-label="Notifications"
+          className="relative p-2 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors"
+        >
           <BellIcon />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-error rounded-full" />
         </button>
       </div>
     </header>

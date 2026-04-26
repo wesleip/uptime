@@ -36,6 +36,7 @@ interface Service {
   tags?: string[];
   ssl_expires_at?: string | null;
   method?: string;
+  created_by?: number | null;
 }
 
 interface Metric {
@@ -94,9 +95,18 @@ interface MaintenanceWindow {
   active: boolean;
 }
 
+function getCurrentUser(): { id: number; role: "admin" | "user" } | null {
+  try {
+    return JSON.parse(localStorage.getItem("currentUser") || "null");
+  } catch {
+    return null;
+  }
+}
+
 export default function ServiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const currentUser = getCurrentUser();
 
   const [service, setService] = useState<Service | null>(null);
   const [form, setForm] = useState<Service | null>(null);
@@ -219,7 +229,7 @@ export default function ServiceDetails() {
   }
 
   async function handleDelete() {
-    if (!service) return;
+    if (!service || !currentUser) return;
     setDeleting(true);
     try {
       await api.delete(`/api/v1/services/${service.id}`);
@@ -499,12 +509,14 @@ export default function ServiceDetails() {
             </button>
           )}
 
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            className="p-2 rounded-lg bg-error/80 text-white hover:bg-error transition-colors"
-          >
-            <Delete />
-          </button>
+          {(currentUser?.role === "admin" || service?.created_by === currentUser?.id) && (
+            <button
+              onClick={() => setShowDeleteConfirm(true)}
+              className="p-2 rounded-lg bg-error/80 text-white hover:bg-error transition-colors"
+            >
+              <Delete />
+            </button>
+          )}
         </div>
       </div>
 

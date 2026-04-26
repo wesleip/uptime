@@ -101,8 +101,8 @@ export default function ServiceCard({ service }: { service: Service }) {
         <p>Last check: {lastCheck}</p>
       </div>
 
-      <div className="absolute inset-0 bg-surface/80 backdrop-blur-sm rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300">
-        <span className="text-sm text-primary font-medium">View details →</span>
+      <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-primary/8 to-transparent rounded-b-2xl flex items-end justify-end px-4 pb-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none">
+        <span className="text-xs text-primary font-medium">View details →</span>
       </div>
     </div>
   );

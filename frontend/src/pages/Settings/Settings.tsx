@@ -165,7 +165,7 @@ export default function Settings() {
             value={form.webhook_url}
             onChange={(e) => set("webhook_url", e.target.value)}
             placeholder="https://hooks.example.com/uptime"
-            className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
           />
         </Field>
 
@@ -316,7 +316,7 @@ function NumberInput({
       min={min}
       max={max}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full p-2 text-sm rounded-md bg-neutral-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+      className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
     />
   );
 }

@@ -40,9 +40,9 @@ export default function ListUsers() {
     setIsModalOpen(true);
   }
 
-  async function handleSave(user: User, isEdit: boolean) {
+  async function handleSave(user: { id?: number; username: string; email: string; password?: string; area: string }, isEdit: boolean) {
     try {
-      if (isEdit) {
+      if (isEdit && user.id) {
         const response = await api.put(`/api/v1/users/${user.id}`, user);
         setUsers((prev) => prev.map((u) => (u.id === user.id ? response.data : u)));
       } else {

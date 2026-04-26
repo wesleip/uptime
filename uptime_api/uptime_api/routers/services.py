@@ -136,6 +136,80 @@ async def list_services(
     return {"services": [_to_public(s, usernames.get(s.created_by)) for s in services]}
 
 
+# =========================================================
+# STATUS PAGES  (must come before /{service_id} routes)
+# =========================================================
+@router.get("/status-pages", tags=["status-pages"])
+async def list_status_pages(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM))
+    pages = result.scalars().all()
+    return {"pages": [StatusPagePublic(
+        id=p.id, slug=p.slug, title=p.title,
+        description=p.description, service_ids=p.service_ids or [],
+    ) for p in pages]}
+
+
+@router.post("/status-pages", status_code=status.HTTP_201_CREATED, tags=["status-pages"])
+async def create_status_page(
+    data: StatusPageCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    existing = await db.execute(
+        select(StatusPageORM).where(StatusPageORM.slug == data.slug)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="Slug already in use")
+    page = StatusPageORM(
+        slug=data.slug,
+        title=data.title,
+        description=data.description,
+        service_ids=data.service_ids,
+        created_by=current_user.id,
+    )
+    db.add(page)
+    await db.commit()
+    await db.refresh(page)
+    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
+                            description=page.description, service_ids=page.service_ids or [])
+
+
+@router.put("/status-pages/{page_id}", tags=["status-pages"])
+async def update_status_page(
+    page_id: int,
+    data: StatusPageCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+    page.title = data.title
+    page.description = data.description
+    page.service_ids = data.service_ids
+    await db.commit()
+    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
+                            description=page.description, service_ids=page.service_ids or [])
+
+
+@router.delete("/status-pages/{page_id}", status_code=204, tags=["status-pages"])
+async def delete_status_page_route(
+    page_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+    await db.delete(page)
+    await db.commit()
+
+
 @router.get("/{service_id}", response_model=ServicePublicSchema)
 async def get_service(
     service_id: int,
@@ -642,79 +716,6 @@ async def delete_incident(
     await db.delete(incident)
     await db.commit()
 
-
-# =========================================================
-# STATUS PAGES
-# =========================================================
-@router.get("/status-pages", tags=["status-pages"])
-async def list_status_pages(
-    db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(get_current_user),
-):
-    result = await db.execute(select(StatusPageORM))
-    pages = result.scalars().all()
-    return {"pages": [StatusPagePublic(
-        id=p.id, slug=p.slug, title=p.title,
-        description=p.description, service_ids=p.service_ids or [],
-    ) for p in pages]}
-
-
-@router.post("/status-pages", status_code=status.HTTP_201_CREATED, tags=["status-pages"])
-async def create_status_page(
-    data: StatusPageCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
-):
-    existing = await db.execute(
-        select(StatusPageORM).where(StatusPageORM.slug == data.slug)
-    )
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Slug already in use")
-    page = StatusPageORM(
-        slug=data.slug,
-        title=data.title,
-        description=data.description,
-        service_ids=data.service_ids,
-        created_by=current_user.id,
-    )
-    db.add(page)
-    await db.commit()
-    await db.refresh(page)
-    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
-                            description=page.description, service_ids=page.service_ids or [])
-
-
-@router.put("/status-pages/{page_id}", tags=["status-pages"])
-async def update_status_page(
-    page_id: int,
-    data: StatusPageCreate,
-    db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(get_current_user),
-):
-    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
-    page = result.scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=404, detail="Status page not found")
-    page.title = data.title
-    page.description = data.description
-    page.service_ids = data.service_ids
-    await db.commit()
-    return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
-                            description=page.description, service_ids=page.service_ids or [])
-
-
-@router.delete("/status-pages/{page_id}", status_code=204, tags=["status-pages"])
-async def delete_status_page(
-    page_id: int,
-    db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(get_current_user),
-):
-    result = await db.execute(select(StatusPageORM).where(StatusPageORM.id == page_id))
-    page = result.scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=404, detail="Status page not found")
-    await db.delete(page)
-    await db.commit()
 
 
 # =========================================================

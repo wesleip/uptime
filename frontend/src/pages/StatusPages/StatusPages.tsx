@@ -42,8 +42,8 @@ export default function StatusPages() {
       api.get("/api/v1/services/status-pages"),
       api.get("/api/v1/services/"),
     ]);
-    setPages(pagesRes.data || []);
-    setServices(servicesRes.data || []);
+    setPages(pagesRes.data.pages || []);
+    setServices(servicesRes.data.services || []);
   }
 
   useEffect(() => { load(); }, []);

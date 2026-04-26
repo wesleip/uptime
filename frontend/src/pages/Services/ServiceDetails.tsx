@@ -232,8 +232,8 @@ export default function ServiceDetails() {
   useEffect(() => {
     if (!id) return;
     api.get(`/api/v1/services/${id}/incidents`).then((r) => {
-      setIncidents(r.data || []);
-    });
+      setIncidents(r.data.incidents || []);
+    }).catch(() => {});
   }, [id]);
 
   useEffect(() => {
@@ -360,7 +360,7 @@ export default function ServiceDetails() {
     try {
       await api.post(`/api/v1/services/${id}/incidents`, { title: incidentTitle.trim() });
       const r = await api.get(`/api/v1/services/${id}/incidents`);
-      setIncidents(r.data || []);
+      setIncidents(r.data.incidents || []);
       setIncidentTitle("");
       setShowIncidentForm(false);
     } finally {
@@ -373,7 +373,7 @@ export default function ServiceDetails() {
     const message = updateMsg[incidentId] || "";
     await api.post(`/api/v1/services/${id}/incidents/${incidentId}/updates`, { status, message });
     const r = await api.get(`/api/v1/services/${id}/incidents`);
-    setIncidents(r.data || []);
+    setIncidents(r.data.incidents || []);
     setUpdateMsg((prev) => ({ ...prev, [incidentId]: "" }));
   }
 

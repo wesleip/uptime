@@ -12,9 +12,16 @@ interface User {
   must_change_password: boolean;
 }
 
+function currentUserId(): number | null {
+  try {
+    return JSON.parse(localStorage.getItem("currentUser") || "null")?.id ?? null;
+  } catch { return null; }
+}
+
 export default function ListUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const selfId = currentUserId();
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
@@ -22,6 +29,7 @@ export default function ListUsers() {
   const [resetTarget, setResetTarget] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetting, setResetting] = useState(false);
+  const [togglingRole, setTogglingRole] = useState<number | null>(null);
 
   async function fetchUsers() {
     try {
@@ -75,6 +83,25 @@ export default function ListUsers() {
       toast.error(err?.response?.data?.detail ?? "Failed to delete user.");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function toggleRole(user: User) {
+    const newRole = user.role === "admin" ? "user" : "admin";
+    setTogglingRole(user.id);
+    try {
+      const response = await api.put(`/api/v1/users/${user.id}`, {
+        username: user.username,
+        email: user.email,
+        area: user.area,
+        role: newRole,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? response.data : u)));
+      toast.success(`${user.username} is now ${newRole === "admin" ? "an admin" : "a regular user"}.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to change role.");
+    } finally {
+      setTogglingRole(null);
     }
   }
 
@@ -171,6 +198,24 @@ export default function ListUsers() {
                       >
                         Edit
                       </button>
+                      {user.id !== selfId && (
+                        <button
+                          onClick={() => toggleRole(user)}
+                          disabled={togglingRole === user.id}
+                          title={user.role === "admin" ? "Revoke admin" : "Make admin"}
+                          className={`px-3 py-1 text-xs rounded-lg transition-colors disabled:opacity-50 ${
+                            user.role === "admin"
+                              ? "bg-purple-500/10 text-purple-500 hover:bg-purple-500/20"
+                              : "bg-neutral-light text-secondary-light hover:bg-neutral-medium"
+                          }`}
+                        >
+                          {togglingRole === user.id
+                            ? "..."
+                            : user.role === "admin"
+                            ? "Revoke admin"
+                            : "Make admin"}
+                        </button>
+                      )}
                       <button
                         onClick={() => { setResetTarget(user); setNewPassword(""); }}
                         className="px-3 py-1 text-xs rounded-lg bg-warning/10 text-warning hover:bg-warning/20 transition-colors"

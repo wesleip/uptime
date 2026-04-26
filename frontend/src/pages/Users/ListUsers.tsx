@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import UserModal from "./UserModal";
 import api from "../../services/api";
 
@@ -7,6 +8,8 @@ interface User {
   username: string;
   email: string;
   area: string;
+  role: string;
+  must_change_password: boolean;
 }
 
 export default function ListUsers() {
@@ -16,6 +19,9 @@ export default function ListUsers() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
 
   async function fetchUsers() {
     try {
@@ -45,13 +51,15 @@ export default function ListUsers() {
       if (isEdit && user.id) {
         const response = await api.put(`/api/v1/users/${user.id}`, user);
         setUsers((prev) => prev.map((u) => (u.id === user.id ? response.data : u)));
+        toast.success("User updated.");
       } else {
         const response = await api.post("/api/v1/users/", user);
         setUsers((prev) => [response.data, ...prev]);
+        toast.success("User created. They will be prompted to set a new password on first login.");
       }
       setIsModalOpen(false);
-    } catch (error) {
-      console.error("Erro ao salvar usuário:", error);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail ?? "Failed to save user.");
     }
   }
 
@@ -62,8 +70,30 @@ export default function ListUsers() {
       await api.delete(`/api/v1/users/${deleteTarget.id}`);
       setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
       setDeleteTarget(null);
+      toast.success("User deleted.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to delete user.");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function confirmReset() {
+    if (!resetTarget) return;
+    if (newPassword.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    setResetting(true);
+    try {
+      await api.put(`/api/v1/users/${resetTarget.id}/password`, { new_password: newPassword });
+      setResetTarget(null);
+      setNewPassword("");
+      toast.success(`Password reset for ${resetTarget.username}. They will be prompted to change it on next login.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to reset password.");
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -97,6 +127,7 @@ export default function ListUsers() {
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Name</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Email</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Area</th>
+                <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Role</th>
                 <th className="text-right px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Actions</th>
               </tr>
             </thead>
@@ -107,11 +138,29 @@ export default function ListUsers() {
                   className="border-b border-neutral-medium last:border-0 hover:bg-surface-hover transition-colors"
                 >
                   <td className="px-5 py-3.5 text-secondary-light text-xs">#{user.id}</td>
-                  <td className="px-5 py-3.5 text-secondary font-medium">{user.username}</td>
+                  <td className="px-5 py-3.5 text-secondary font-medium">
+                    <div className="flex items-center gap-2">
+                      {user.username}
+                      {user.must_change_password && (
+                        <span className="px-1.5 py-0.5 text-[10px] rounded bg-warning/15 text-warning font-medium">
+                          must change pw
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-5 py-3.5 text-secondary-light">{user.email}</td>
                   <td className="px-5 py-3.5">
                     <span className="px-2 py-0.5 text-xs rounded-full bg-primary/10 text-primary font-medium">
                       {user.area}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${
+                      user.role === "admin"
+                        ? "bg-purple-500/10 text-purple-500"
+                        : "bg-neutral-light text-secondary-light"
+                    }`}>
+                      {user.role}
                     </span>
                   </td>
                   <td className="px-5 py-3.5">
@@ -121,6 +170,12 @@ export default function ListUsers() {
                         className="px-3 py-1 text-xs rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
                       >
                         Edit
+                      </button>
+                      <button
+                        onClick={() => { setResetTarget(user); setNewPassword(""); }}
+                        className="px-3 py-1 text-xs rounded-lg bg-warning/10 text-warning hover:bg-warning/20 transition-colors"
+                      >
+                        Reset pw
                       </button>
                       <button
                         onClick={() => setDeleteTarget(user)}
@@ -144,6 +199,45 @@ export default function ListUsers() {
         user={selectedUser}
         onSave={handleSave}
       />
+
+      {/* RESET PASSWORD DIALOG */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setResetTarget(null)} />
+          <div className="relative w-full max-w-sm bg-surface border border-neutral-medium rounded-xl shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-semibold text-secondary">Reset password</h3>
+            <p className="text-sm text-secondary-light">
+              Set a temporary password for{" "}
+              <span className="font-medium text-secondary">{resetTarget.username}</span>.
+              They will be required to change it on next login.
+            </p>
+            <input
+              type="password"
+              autoFocus
+              minLength={8}
+              placeholder="New password (min. 8 chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setResetTarget(null)}
+                className="px-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmReset}
+                disabled={resetting}
+                className="px-4 py-2 text-sm rounded-lg bg-warning text-white hover:bg-yellow-600 disabled:opacity-50 transition-colors"
+              >
+                {resetting ? "Saving..." : "Reset password"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* DELETE CONFIRMATION */}
       {deleteTarget && (

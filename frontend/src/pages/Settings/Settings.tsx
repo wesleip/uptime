@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import api from "../../services/api";
 import { useTheme } from "../../contexts/ThemeContext";
 
@@ -27,6 +28,8 @@ export default function Settings() {
   const [notifSave, setNotifSave] = useState<SaveState>("idle");
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
+  const [pwLoading, setPwLoading] = useState(false);
 
   useEffect(() => {
     api.get<SettingsData>("/api/v1/settings/").then((r) => setForm(r.data));
@@ -52,6 +55,37 @@ export default function Settings() {
     } catch {
       setSave("error");
       setTimeout(() => setSave("idle"), 2500);
+    }
+  }
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (pwForm.new_password !== pwForm.confirm) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+    if (pwForm.new_password.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    setPwLoading(true);
+    try {
+      await api.put("/api/v1/users/me/password", {
+        current_password: pwForm.current_password,
+        new_password: pwForm.new_password,
+      });
+      const stored = localStorage.getItem("currentUser");
+      if (stored) {
+        const user = JSON.parse(stored);
+        user.must_change_password = false;
+        localStorage.setItem("currentUser", JSON.stringify(user));
+      }
+      setPwForm({ current_password: "", new_password: "", confirm: "" });
+      toast.success("Password changed successfully.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to change password.");
+    } finally {
+      setPwLoading(false);
     }
   }
 
@@ -84,6 +118,49 @@ export default function Settings() {
           checked={dark}
           onChange={toggleTheme}
         />
+      </Section>
+
+      {/* ── Password ── */}
+      <Section title="Password" description="Change your account password">
+        <form onSubmit={changePassword} className="space-y-3 max-w-sm">
+          <Field label="Current password" hint="">
+            <input
+              type="password"
+              required
+              value={pwForm.current_password}
+              onChange={(e) => setPwForm((p) => ({ ...p, current_password: e.target.value }))}
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="New password" hint="Min. 8 characters">
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={pwForm.new_password}
+              onChange={(e) => setPwForm((p) => ({ ...p, new_password: e.target.value }))}
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="Confirm new password" hint="">
+            <input
+              type="password"
+              required
+              value={pwForm.confirm}
+              onChange={(e) => setPwForm((p) => ({ ...p, confirm: e.target.value }))}
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <div className="pt-1">
+            <button
+              type="submit"
+              disabled={pwLoading}
+              className="px-4 py-2 text-sm bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors disabled:opacity-60"
+            >
+              {pwLoading ? "Saving..." : "Change password"}
+            </button>
+          </div>
+        </form>
       </Section>
 
       {/* ── Monitoring ── */}

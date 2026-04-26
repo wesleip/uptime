@@ -26,6 +26,7 @@ class UserORM(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     area: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(50), default="user")
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class ServiceORM(Base):

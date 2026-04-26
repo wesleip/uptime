@@ -30,6 +30,7 @@ def _user_dict(user: UserORM) -> dict:
         "email": user.email,
         "area": user.area,
         "role": user.role,
+        "must_change_password": user.must_change_password,
     }
 
 

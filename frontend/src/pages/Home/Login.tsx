@@ -42,7 +42,7 @@ export default function Login() {
       localStorage.setItem("access_token", res.data.access_token);
       localStorage.setItem("currentUser", JSON.stringify(res.data.user));
       reloadTheme();
-      navigate("/dashboard");
+      navigate(res.data.user.must_change_password ? "/change-password" : "/dashboard");
     } catch {
       setError("Invalid email or password.");
     } finally {

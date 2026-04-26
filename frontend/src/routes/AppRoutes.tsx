@@ -1,6 +1,7 @@
 import { Navigate, Routes, Route } from "react-router-dom";
 import Login from "../pages/Home/Login";
 import Setup from "../pages/Home/Setup";
+import ChangePassword from "../pages/Home/ChangePassword";
 import Dashboard from "../pages/Dashboard/Dashboard";
 import ListUsers from "../pages/Users/ListUsers";
 import ServiceDetails from "../pages/Services/ServiceDetails";
@@ -16,6 +17,7 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Login />} />
       <Route path="/setup" element={<Setup />} />
+      <Route path="/change-password" element={<ChangePassword />} />
 
       <Route element={<PrivateRoute />}>
         <Route element={<Layout />}>

@@ -6,12 +6,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
 from uptime_api.database.models import UserORM
 from uptime_api.schemas.users import (
+    AdminSetPasswordSchema,
+    ChangePasswordSchema,
     UserListPublicSchema,
     UserPublicSchema,
     UserSchema,
 )
 
 router = APIRouter()
+
+
+def _to_public(u: UserORM) -> UserPublicSchema:
+    return UserPublicSchema(
+        id=u.id,
+        username=u.username,
+        email=u.email,
+        area=u.area,
+        role=u.role,
+        must_change_password=u.must_change_password,
+    )
 
 
 @router.post(
@@ -38,17 +51,12 @@ async def create_user(
         hashed_password=hashed,
         area=user.area,
         role=user.role,
+        must_change_password=True,
     )
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
-    return UserPublicSchema(
-        id=new_user.id,
-        username=new_user.username,
-        email=new_user.email,
-        area=new_user.area,
-        role=new_user.role,
-    )
+    return _to_public(new_user)
 
 
 @router.get(
@@ -62,18 +70,7 @@ async def list_users(
 ):
     result = await db.execute(select(UserORM))
     users = result.scalars().all()
-    return {
-        "users": [
-            UserPublicSchema(
-                id=u.id,
-                username=u.username,
-                email=u.email,
-                area=u.area,
-                role=u.role,
-            )
-            for u in users
-        ]
-    }
+    return {"users": [_to_public(u) for u in users]}
 
 
 @router.put(
@@ -107,13 +104,7 @@ async def update_user(
 
     await db.commit()
     await db.refresh(existing)
-    return UserPublicSchema(
-        id=existing.id,
-        username=existing.username,
-        email=existing.email,
-        area=existing.area,
-        role=existing.role,
-    )
+    return _to_public(existing)
 
 
 @router.delete(
@@ -135,4 +126,37 @@ async def delete_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     await db.delete(user)
+    await db.commit()
+
+
+@router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_own_password(
+    data: ChangePasswordSchema,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    if not bcrypt.checkpw(data.current_password.encode(), current_user.hashed_password.encode()):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if len(data.new_password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    current_user.hashed_password = bcrypt.hashpw(data.new_password.encode(), bcrypt.gensalt()).decode()
+    current_user.must_change_password = False
+    await db.commit()
+
+
+@router.put("/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_set_password(
+    user_id: int,
+    data: AdminSetPasswordSchema,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    if len(data.new_password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    result = await db.execute(select(UserORM).where(UserORM.id == user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.hashed_password = bcrypt.hashpw(data.new_password.encode(), bcrypt.gensalt()).decode()
+    user.must_change_password = True
     await db.commit()

@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import Logo from "../../assets/logo.png";
-import Icon from "../../assets/icon.png";
+import LogoFull from "../logo/LogoFull";
+import LogoIcon from "../logo/LogoIcon";
 import { ExitIcon } from "../icons/HeaderIcons";
 import {
   DashboardIcon,
@@ -93,12 +93,8 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
         lg:static fixed left-0 top-0 z-50`}
     >
       {/* LOGO */}
-      <div className="h-16 flex items-center justify-center border-b border-neutral-medium px-4">
-        <img
-          src={collapsed ? Icon : Logo}
-          className={`${collapsed ? "h-8" : "h-9"}`}
-          alt="Logo"
-        />
+      <div className="h-16 flex items-center justify-center border-b border-neutral-medium px-4 text-secondary">
+        {collapsed ? <LogoIcon /> : <LogoFull />}
       </div>
 
       {/* NAV */}

@@ -1,0 +1,20 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Docker/Dockerfile.api
+    environment:
+      - ALLOWED_ORIGINS=http://localhost
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Docker/Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped

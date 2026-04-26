@@ -1,4 +1,5 @@
 import asyncio
+import os
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,9 +13,10 @@ from uptime_api.services.monitor import monitor_loop
 
 app = FastAPI()
 
+_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_origins.split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

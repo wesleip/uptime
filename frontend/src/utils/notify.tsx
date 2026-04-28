@@ -13,13 +13,13 @@ import {
 } from "@tabler/icons-react";
 import type { TablerIcon } from "@tabler/icons-react";
 
-interface NotifyConfig {
+export interface NotifyConfig {
   Icon: TablerIcon;
   color: string;
   defaultSubtitle: string;
 }
 
-const CONFIGS: Record<string, NotifyConfig> = {
+export const CONFIGS: Record<string, NotifyConfig> = {
   DOWN:         { Icon: IconCircleArrowDown, color: "#ef4444", defaultSubtitle: "serviço caiu"           },
   DEGRADED:     { Icon: IconAlertTriangle,   color: "#f59e0b", defaultSubtitle: "desempenho degradado"    },
   UP:           { Icon: IconCircleArrowUp,   color: "#22c55e", defaultSubtitle: "voltou ao normal"        },
@@ -32,7 +32,12 @@ const CONFIGS: Record<string, NotifyConfig> = {
   error:        { Icon: IconAlertCircle,     color: "#ef4444", defaultSubtitle: ""                        },
 };
 
+type StoreFn = (n: { title: string; subtitle: string; type: string; timestamp: string }) => void;
+let _storeFn: StoreFn | null = null;
+export function _registerStore(fn: StoreFn) { _storeFn = fn; }
+
 export function notify(title: string, subtitle: string, type = "success") {
+  _storeFn?.({ title, subtitle, type, timestamp: new Date().toISOString() });
   const cfg = CONFIGS[type] ?? CONFIGS.success;
 
   toast.custom(

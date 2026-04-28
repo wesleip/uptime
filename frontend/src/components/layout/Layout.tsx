@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import NotificationPanel from "./NotificationPanel";
 import api from "../../services/api";
-import { notifyServiceEvent } from "../../utils/notify";
+import { notifyServiceEvent, _registerStore } from "../../utils/notify";
+import { useNotifications } from "../../contexts/NotificationContext";
 
 function useStatusNotifications() {
   const sinceRef = useRef(new Date().toISOString());
@@ -27,6 +29,13 @@ function useStatusNotifications() {
 
 export default function Layout() {
   useStatusNotifications();
+
+  const { addNotification, unreadCount } = useNotifications();
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => {
+    _registerStore(addNotification);
+  }, [addNotification]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     return localStorage.getItem("sidebar") === "collapsed";
@@ -58,7 +67,12 @@ export default function Layout() {
         collapsed={sidebarCollapsed}
         onMenuClick={() => setMobileOpen(true)}
         onCollapseToggle={() => setSidebarCollapsed((p) => !p)}
+        unreadCount={unreadCount}
+        notifOpen={notifOpen}
+        onBellClick={() => setNotifOpen((p) => !p)}
       />
+
+      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
 
       {/* MAIN SCROLL AREA */}
       <main className="overflow-y-auto p-4 lg:p-6 min-w-0">

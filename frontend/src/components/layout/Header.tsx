@@ -5,9 +5,12 @@ interface Props {
   onMenuClick: () => void;
   onCollapseToggle: () => void;
   collapsed: boolean;
+  unreadCount: number;
+  notifOpen: boolean;
+  onBellClick: () => void;
 }
 
-export default function Header({ onMenuClick, onCollapseToggle }: Props) {
+export default function Header({ onMenuClick, onCollapseToggle, unreadCount, notifOpen, onBellClick }: Props) {
   const { dark, toggleTheme } = useTheme();
 
   return (
@@ -35,10 +38,21 @@ export default function Header({ onMenuClick, onCollapseToggle }: Props) {
 
         {/* notifications */}
         <button
+          onClick={onBellClick}
           aria-label="Notifications"
-          className="relative p-2 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors"
+          className={`relative p-2 rounded-lg transition-colors ${
+            notifOpen
+              ? "text-secondary bg-neutral-light"
+              : "text-secondary-light hover:text-secondary hover:bg-neutral-light"
+          }`}
         >
           <BellIcon />
+          {unreadCount > 0 && (
+            <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+            </span>
+          )}
         </button>
       </div>
     </header>

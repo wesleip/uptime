@@ -32,9 +32,15 @@ export default function Settings() {
   const [clearing, setClearing] = useState(false);
   const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
   const [pwLoading, setPwLoading] = useState(false);
+  const [overrideCount, setOverrideCount] = useState<number | null>(null);
+  const [clearingOverrides, setClearingOverrides] = useState(false);
+  const [showClearOverridesConfirm, setShowClearOverridesConfirm] = useState(false);
 
   useEffect(() => {
     api.get<SettingsData>("/api/v1/settings/").then((r) => setForm(r.data));
+    api.get<{ count: number }>("/api/v1/settings/service-overrides")
+      .then((r) => setOverrideCount(r.data.count))
+      .catch(() => {});
   }, []);
 
   if (!form) {
@@ -98,6 +104,17 @@ export default function Settings() {
     } finally {
       setClearing(false);
       setShowClearConfirm(false);
+    }
+  }
+
+  async function clearOverrides() {
+    setClearingOverrides(true);
+    try {
+      await api.delete("/api/v1/settings/service-overrides");
+      setOverrideCount(0);
+    } finally {
+      setClearingOverrides(false);
+      setShowClearOverridesConfirm(false);
     }
   }
 
@@ -232,6 +249,24 @@ export default function Settings() {
           </div>
         </div>
 
+        {overrideCount !== null && overrideCount > 0 && (
+          <div className="mt-4 flex items-start gap-3 p-3 rounded-lg bg-warning/10 border border-warning/30">
+            <span className="text-warning text-sm mt-0.5">⚠</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-secondary">
+                <span className="font-medium">{overrideCount} {overrideCount === 1 ? "service has" : "services have"} per-service overrides</span>
+                {" "}and will ignore these global settings.
+              </p>
+              <button
+                onClick={() => setShowClearOverridesConfirm(true)}
+                className="mt-1.5 text-xs text-warning underline hover:no-underline"
+              >
+                Apply global settings to all services
+              </button>
+            </div>
+          </div>
+        )}
+
         <SectionFooter saveState={monitorSave} onSave={() => saveAll(setMonitorSave)} />
       </Section>
 
@@ -317,6 +352,38 @@ export default function Settings() {
           </button>
         </div>
       </div>
+
+      {/* ── Clear Overrides Confirm ── */}
+      {showClearOverridesConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setShowClearOverridesConfirm(false)}
+          />
+          <div className="relative w-full max-w-sm bg-surface border border-neutral-medium rounded-xl shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-semibold text-secondary">Apply global settings to all services?</h3>
+            <p className="text-sm text-secondary-light">
+              This will remove per-service timing overrides (check interval, timeout, retries, latency thresholds)
+              from all services, so they use the global defaults going forward.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowClearOverridesConfirm(false)}
+                className="px-4 py-2 text-sm rounded-md bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={clearOverrides}
+                disabled={clearingOverrides}
+                className="px-4 py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark disabled:opacity-50 transition-colors"
+              >
+                {clearingOverrides ? "Applying..." : "Apply to all"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Confirm Dialog ── */}
       {showClearConfirm && (
@@ -409,13 +476,29 @@ function NumberInput({
   max: number;
   onChange: (v: number) => void;
 }) {
+  const [raw, setRaw] = useState(String(value));
+
+  useEffect(() => {
+    setRaw(String(value));
+  }, [value]);
+
   return (
     <input
       type="number"
-      value={value}
+      value={raw}
       min={min}
       max={max}
-      onChange={(e) => onChange(Number(e.target.value))}
+      onChange={(e) => {
+        setRaw(e.target.value);
+        const n = parseInt(e.target.value, 10);
+        if (!isNaN(n) && e.target.value !== "") onChange(n);
+      }}
+      onBlur={() => {
+        const n = parseInt(raw, 10);
+        const clamped = isNaN(n) ? value : Math.min(max, Math.max(min, n));
+        onChange(clamped);
+        setRaw(String(clamped));
+      }}
       className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
     />
   );

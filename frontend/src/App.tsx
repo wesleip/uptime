@@ -10,8 +10,9 @@ function App() {
         <AppRoutes />
         <Toaster
           position="bottom-right"
+          gutter={8}
           toastOptions={{
-            duration: 3500,
+            duration: 4000,
             style: { fontSize: "0.875rem" },
           }}
         />

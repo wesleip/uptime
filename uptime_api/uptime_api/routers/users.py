@@ -95,7 +95,10 @@ async def update_user(
     existing.username = user.username
     existing.email = user.email
     existing.area = user.area
-    if user.role and current_user.role == "admin":
+    # Role changes are handled exclusively by the promote/demote endpoints.
+    # Never overwrite the role of a user who is already admin, and never
+    # silently apply the schema default ("user") to a non-admin either.
+    if user.role and current_user.role == "admin" and existing.role != "admin":
         existing.role = user.role
     if user.password:
         existing.hashed_password = bcrypt.hashpw(

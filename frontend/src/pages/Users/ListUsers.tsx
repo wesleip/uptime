@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import UserModal from "./UserModal";
 import api from "../../services/api";
+import { notify } from "../../utils/notify";
 
 interface User {
   id: number;
@@ -59,15 +60,15 @@ export default function ListUsers() {
       if (isEdit && user.id) {
         const response = await api.put(`/api/v1/users/${user.id}`, user);
         setUsers((prev) => prev.map((u) => (u.id === user.id ? response.data : u)));
-        toast.success("User updated.");
+        notify("Usuário atualizado", user.username, "user_updated");
       } else {
         const response = await api.post("/api/v1/users/", user);
         setUsers((prev) => [response.data, ...prev]);
-        toast.success("User created. They will be prompted to set a new password on first login.");
+        notify("Usuário criado", "Será solicitado a redefinir a senha no primeiro acesso.", "user_created");
       }
       setIsModalOpen(false);
     } catch (error: any) {
-      toast.error(error?.response?.data?.detail ?? "Failed to save user.");
+      notify("Erro ao salvar usuário", error?.response?.data?.detail ?? "Tente novamente.", "error");
     }
   }
 

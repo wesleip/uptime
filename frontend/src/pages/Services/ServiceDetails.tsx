@@ -23,6 +23,50 @@ import {
 } from "recharts";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
+
+function ConfigField({
+  label, unit, hint, value, disabled, min, max, onChange,
+}: {
+  label: string; unit: string; hint: string;
+  value: number; disabled: boolean;
+  min: number; max: number;
+  onChange: (v: number) => void;
+}) {
+  const [raw, setRaw] = useState(String(value));
+
+  useEffect(() => {
+    setRaw(String(value));
+  }, [value]);
+
+  return (
+    <div>
+      <div className="flex items-baseline gap-1 mb-1">
+        <span className="text-xs font-medium text-secondary">{label}</span>
+        <span className="text-xs text-secondary-light">({unit})</span>
+      </div>
+      <input
+        type="number"
+        value={raw}
+        min={min}
+        max={max}
+        disabled={disabled}
+        onChange={(e) => {
+          setRaw(e.target.value);
+          const n = parseInt(e.target.value, 10);
+          if (!isNaN(n) && e.target.value !== "") onChange(n);
+        }}
+        onBlur={() => {
+          const n = parseInt(raw, 10);
+          const clamped = isNaN(n) ? value : Math.min(max, Math.max(min, n));
+          onChange(clamped);
+          setRaw(String(clamped));
+        }}
+        className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
+      />
+      <p className="mt-1 text-xs text-secondary-light">{hint}</p>
+    </div>
+  );
+}
 type SaveState = "idle" | "saving" | "saved" | "error";
 type UptimePeriod = "24h" | "7d" | "30d" | "all";
 
@@ -466,34 +510,6 @@ export default function ServiceDetails() {
         return null;
     }
   };
-
-  function ConfigField({
-    label, unit, hint, value, disabled, min, max, onChange,
-  }: {
-    label: string; unit: string; hint: string;
-    value: number; disabled: boolean;
-    min: number; max: number;
-    onChange: (v: number) => void;
-  }) {
-    return (
-      <div>
-        <div className="flex items-baseline gap-1 mb-1">
-          <span className="text-xs font-medium text-secondary">{label}</span>
-          <span className="text-xs text-secondary-light">({unit})</span>
-        </div>
-        <input
-          type="number"
-          value={value}
-          min={min}
-          max={max}
-          disabled={disabled}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <p className="mt-1 text-xs text-secondary-light">{hint}</p>
-      </div>
-    );
-  }
 
   const statusColorMap: Record<string, string> = {
     UP: "text-green-500",

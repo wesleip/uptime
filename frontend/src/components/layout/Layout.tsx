@@ -1,9 +1,33 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import api from "../../services/api";
+import { notifyServiceEvent } from "../../utils/notify";
+
+function useStatusNotifications() {
+  const sinceRef = useRef(new Date().toISOString());
+
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const res = await api.get(`/api/v1/events/?since=${sinceRef.current}`);
+        const events: { service_name: string; type: string }[] = res.data.events ?? [];
+        sinceRef.current = new Date().toISOString();
+        events.forEach(notifyServiceEvent);
+      } catch {
+        // silently ignore — network errors shouldn't break the layout
+      }
+    };
+
+    const id = setInterval(poll, 10_000);
+    return () => clearInterval(id);
+  }, []);
+}
 
 export default function Layout() {
+  useStatusNotifications();
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     return localStorage.getItem("sidebar") === "collapsed";
   });

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, model_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import (
@@ -11,6 +11,7 @@ from uptime_api.auth.dependencies import (
 from uptime_api.database.models import (
     CheckORM,
     EventORM,
+    ServiceORM,
     SettingsORM,
     UserORM,
 )
@@ -97,3 +98,40 @@ async def clear_history(
     await db.execute(delete(CheckORM))
     await db.execute(delete(EventORM))
     await db.commit()
+
+
+@router.get("/service-overrides")
+async def get_service_overrides(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    """Count services that have per-service timing overrides."""
+    result = await db.execute(
+        select(ServiceORM).where(
+            ServiceORM.check_interval.isnot(None)
+            | ServiceORM.timeout.isnot(None)
+            | ServiceORM.max_retries.isnot(None)
+            | ServiceORM.up_latency.isnot(None)
+            | ServiceORM.degraded_latency.isnot(None)
+        )
+    )
+    return {"count": len(result.scalars().all())}
+
+
+@router.delete("/service-overrides", status_code=status.HTTP_200_OK)
+async def clear_service_overrides(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    """Remove all per-service timing overrides so global settings apply."""
+    await db.execute(
+        sql_update(ServiceORM).values(
+            check_interval=None,
+            timeout=None,
+            max_retries=None,
+            up_latency=None,
+            degraded_latency=None,
+        )
+    )
+    await db.commit()
+    return {"message": "Per-service timing overrides cleared"}

@@ -1,10 +1,48 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { IconLayoutGrid, IconList, IconSearch } from "@tabler/icons-react";
+import {
+  IconLayoutGrid,
+  IconList,
+  IconSearch,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconTrash,
+  IconX,
+  IconCheck,
+  IconMinus,
+} from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
 import api from "../../services/api";
+
+// ─────────────────────────────────────────────────────────────────
+// Custom checkbox — adapts to light/dark theme via CSS variables
+// ─────────────────────────────────────────────────────────────────
+function Checkbox({
+  checked,
+  indeterminate = false,
+  onChange,
+  onClick,
+}: {
+  checked: boolean;
+  indeterminate?: boolean;
+  onChange?: () => void;
+  onClick?: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <div
+      onClick={onClick ?? onChange}
+      className={`w-[18px] h-[18px] rounded flex-shrink-0 border-2 flex items-center justify-center cursor-pointer transition-colors
+        ${checked || indeterminate
+          ? "bg-primary border-primary"
+          : "border-neutral-medium bg-surface hover:border-primary/60"}`}
+    >
+      {indeterminate && !checked && <IconMinus size={10} stroke={3} className="text-white" />}
+      {checked && <IconCheck size={11} stroke={3} className="text-white" />}
+    </div>
+  );
+}
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
 
@@ -20,25 +58,29 @@ interface Service {
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
-  UP: { dot: "bg-success animate-pulse", badge: "bg-success/10 text-success", label: "UP" },
-  DOWN: { dot: "bg-error", badge: "bg-error/10 text-error", label: "DOWN" },
-  DEGRADED: { dot: "bg-warning animate-pulse [animation-duration:2s]", badge: "bg-warning/10 text-warning", label: "DEGRADED" },
-  PAUSED: { dot: "bg-neutral-medium", badge: "bg-neutral-light text-secondary-light", label: "PAUSED" },
-  MAINTENANCE: { dot: "bg-blue-400", badge: "bg-blue-500/15 text-blue-500", label: "MAINTENANCE" },
+  UP:          { dot: "bg-success animate-pulse",                              badge: "bg-success/10 text-success",       label: "UP" },
+  DOWN:        { dot: "bg-error",                                              badge: "bg-error/10 text-error",           label: "DOWN" },
+  DEGRADED:    { dot: "bg-warning animate-pulse [animation-duration:2s]",     badge: "bg-warning/10 text-warning",       label: "DEGRADED" },
+  PAUSED:      { dot: "bg-neutral-medium",                                    badge: "bg-neutral-light text-secondary-light", label: "PAUSED" },
+  MAINTENANCE: { dot: "bg-blue-400",                                           badge: "bg-blue-500/15 text-blue-500",     label: "MAINTENANCE" },
 };
 
 const PAGE_SIZE = 12;
 
 export default function ListServices() {
-  const [services, setServices] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [services, setServices]     = useState<Service[]>([]);
+  const [loading, setLoading]       = useState(true);
+  const [activeTag, setActiveTag]   = useState<string | null>(null);
+  const [viewMode, setViewMode]     = useState<"grid" | "list">("grid");
+  const [search, setSearch]         = useState("");
+  const [page, setPage]             = useState(1);
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen]       = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
+
+  // Batch selection
+  const [selected, setSelected]         = useState<Set<number>>(new Set());
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -46,8 +88,8 @@ export default function ListServices() {
     try {
       const response = await api.get("/api/v1/services/");
       setServices(response.data.services);
-    } catch (error) {
-      console.error("Erro ao buscar serviços:", error);
+    } catch {
+      // ignore
     } finally {
       setLoading(false);
     }
@@ -57,28 +99,19 @@ export default function ListServices() {
     if (intervalRef.current) return;
     intervalRef.current = setInterval(fetchServices, 5000);
   }
-
   function stopPolling() {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
+    if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
   }
 
   useEffect(() => {
     fetchServices();
     startPolling();
-
-    function onVisibilityChange() {
+    function onVisibility() {
       if (document.hidden) stopPolling();
       else { fetchServices(); startPolling(); }
     }
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      stopPolling();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { stopPolling(); document.removeEventListener("visibilitychange", onVisibility); };
   }, [fetchServices]);
 
   const allTags = Array.from(new Set(services.flatMap((s) => s.tags ?? [])));
@@ -91,17 +124,15 @@ export default function ListServices() {
       s.url.toLowerCase().includes(search.toLowerCase())
     );
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages  = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginated   = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  // Reset to page 1 when filters change
   useEffect(() => { setPage(1); }, [activeTag, search]);
+  // Clear selection when filters change
+  useEffect(() => { setSelected(new Set()); }, [activeTag, search, page]);
 
-  function openCreate() {
-    setSelectedService(null);
-    setIsModalOpen(true);
-  }
+  function openCreate() { setSelectedService(null); setIsModalOpen(true); }
 
   async function handleSave(service: any, isEdit: boolean) {
     try {
@@ -116,14 +147,77 @@ export default function ListServices() {
         toast.success("Service added successfully.");
       }
       setIsModalOpen(false);
-    } catch (error) {
-      console.error("Erro ao salvar serviço:", error);
+    } catch {
       toast.error("Failed to save service. Please try again.");
     }
   }
 
+  // ── Selection helpers ────────────────────────────────────────────
+  function toggleSelect(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  const pageIds         = paginated.map((s) => s.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const somePageSelected = pageIds.some((id) => selected.has(id)) && !allPageSelected;
+
+  function togglePageSelection() {
+    if (allPageSelected) {
+      setSelected((prev) => { const next = new Set(prev); pageIds.forEach((id) => next.delete(id)); return next; });
+    } else {
+      setSelected((prev) => { const next = new Set(prev); pageIds.forEach((id) => next.add(id)); return next; });
+    }
+  }
+
+  function clearSelection() { setSelected(new Set()); setDeleteConfirm(false); }
+
+  // ── Batch actions ────────────────────────────────────────────────
+  async function batchPause() {
+    const ids = Array.from(selected);
+    try {
+      const res = await api.post("/api/v1/services/batch/pause", { ids });
+      toast.success(`${res.data.updated} service(s) paused`);
+      clearSelection();
+      fetchServices();
+    } catch {
+      toast.error("Failed to pause services");
+    }
+  }
+
+  async function batchResume() {
+    const ids = Array.from(selected);
+    try {
+      const res = await api.post("/api/v1/services/batch/resume", { ids });
+      toast.success(`${res.data.updated} service(s) resumed`);
+      clearSelection();
+      fetchServices();
+    } catch {
+      toast.error("Failed to resume services");
+    }
+  }
+
+  async function batchDelete() {
+    const ids = Array.from(selected);
+    try {
+      const res = await api.post("/api/v1/services/batch/delete", { ids });
+      const msg = res.data.skipped > 0
+        ? `${res.data.deleted} deleted, ${res.data.skipped} skipped (not authorized)`
+        : `${res.data.deleted} service(s) deleted`;
+      toast.success(msg);
+      clearSelection();
+      fetchServices();
+    } catch {
+      toast.error("Failed to delete services");
+    }
+  }
+
+  // ── Render ───────────────────────────────────────────────────────
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* HEADER */}
       <div className="flex items-center justify-between">
         <div>
@@ -134,22 +228,14 @@ export default function ListServices() {
           <div className="flex items-center gap-1 bg-neutral-light rounded-lg p-1">
             <button
               onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-md transition-colors ${
-                viewMode === "grid"
-                  ? "bg-surface text-secondary shadow-sm"
-                  : "text-secondary-light hover:text-secondary"
-              }`}
+              className={`p-1.5 rounded-md transition-colors ${viewMode === "grid" ? "bg-surface text-secondary shadow-sm" : "text-secondary-light hover:text-secondary"}`}
               title="Grid view"
             >
               <IconLayoutGrid size={15} stroke={1.5} />
             </button>
             <button
               onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-md transition-colors ${
-                viewMode === "list"
-                  ? "bg-surface text-secondary shadow-sm"
-                  : "text-secondary-light hover:text-secondary"
-              }`}
+              className={`p-1.5 rounded-md transition-colors ${viewMode === "list" ? "bg-surface text-secondary shadow-sm" : "text-secondary-light hover:text-secondary"}`}
               title="List view"
             >
               <IconList size={15} stroke={1.5} />
@@ -176,16 +262,11 @@ export default function ListServices() {
             className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
           />
         </div>
-
         {allTags.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setActiveTag(null)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                activeTag === null
-                  ? "bg-primary text-white"
-                  : "bg-neutral-light text-secondary hover:bg-neutral-medium"
-              }`}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === null ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
             >
               All
             </button>
@@ -193,11 +274,7 @@ export default function ListServices() {
               <button
                 key={tag}
                 onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                  activeTag === tag
-                    ? "bg-primary text-white"
-                    : "bg-neutral-light text-secondary hover:bg-neutral-medium"
-                }`}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === tag ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
               >
                 {tag}
               </button>
@@ -205,6 +282,70 @@ export default function ListServices() {
           </div>
         )}
       </div>
+
+      {/* BATCH ACTION BAR */}
+      {selected.size > 0 && (
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/8 border border-primary/20 text-sm flex-wrap">
+          <Checkbox
+            checked={allPageSelected}
+            indeterminate={somePageSelected}
+            onChange={togglePageSelection}
+          />
+          <span className="font-medium text-primary">{selected.size} selected</span>
+          <button onClick={togglePageSelection} className="text-xs text-secondary-light hover:text-secondary transition-colors">
+            {allPageSelected ? "Deselect page" : `Select all ${paginated.length} on page`}
+          </button>
+
+          <div className="flex-1" />
+
+          {!deleteConfirm ? (
+            <>
+              <button
+                onClick={batchPause}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-neutral-medium text-secondary text-xs font-medium hover:bg-surface-hover transition-colors"
+              >
+                <IconPlayerPause size={13} /> Pause
+              </button>
+              <button
+                onClick={batchResume}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-neutral-medium text-secondary text-xs font-medium hover:bg-surface-hover transition-colors"
+              >
+                <IconPlayerPlay size={13} /> Resume
+              </button>
+              <button
+                onClick={() => setDeleteConfirm(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-error/10 border border-error/20 text-error text-xs font-medium hover:bg-error/15 transition-colors"
+              >
+                <IconTrash size={13} /> Delete
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-error font-medium">Delete {selected.size} service(s)?</span>
+              <button
+                onClick={batchDelete}
+                className="px-3 py-1.5 rounded-lg bg-error text-white text-xs font-medium hover:bg-error/90 transition-colors"
+              >
+                Confirm
+              </button>
+              <button
+                onClick={() => setDeleteConfirm(false)}
+                className="px-3 py-1.5 rounded-lg bg-surface border border-neutral-medium text-secondary text-xs hover:bg-surface-hover transition-colors"
+              >
+                Cancel
+              </button>
+            </>
+          )}
+
+          <button
+            onClick={clearSelection}
+            className="p-1 rounded-md text-secondary-light hover:text-secondary hover:bg-surface-hover transition-colors ml-1"
+            title="Clear selection"
+          >
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
 
       {/* CONTENT */}
       {loading ? (
@@ -220,11 +361,23 @@ export default function ListServices() {
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {paginated.map((service) => (
-            <ServiceCard key={service.id} service={service} />
+            <ServiceCard
+              key={service.id}
+              service={service}
+              selected={selected.has(service.id)}
+              onToggleSelect={() => toggleSelect(service.id)}
+            />
           ))}
         </div>
       ) : (
-        <ServiceList services={paginated} />
+        <ServiceList
+          services={paginated}
+          selected={selected}
+          onToggleSelect={toggleSelect}
+          allPageSelected={allPageSelected}
+          somePageSelected={somePageSelected}
+          onToggleAll={togglePageSelection}
+        />
       )}
 
       {/* PAGINATION */}
@@ -241,11 +394,7 @@ export default function ListServices() {
             <button
               key={p}
               onClick={() => setPage(p)}
-              className={`w-8 h-8 text-sm rounded-lg transition-colors ${
-                p === currentPage
-                  ? "bg-primary text-white"
-                  : "bg-neutral-light text-secondary hover:bg-neutral-medium"
-              }`}
+              className={`w-8 h-8 text-sm rounded-lg transition-colors ${p === currentPage ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
             >
               {p}
             </button>
@@ -271,12 +420,35 @@ export default function ListServices() {
   );
 }
 
-function ServiceList({ services }: { services: Service[] }) {
+// ─────────────────────────────────────────────────────────────────
+// LIST VIEW (table)
+// ─────────────────────────────────────────────────────────────────
+function ServiceList({
+  services,
+  selected,
+  onToggleSelect,
+  allPageSelected,
+  somePageSelected,
+  onToggleAll,
+}: {
+  services: Service[];
+  selected: Set<number>;
+  onToggleSelect: (id: number) => void;
+  allPageSelected: boolean;
+  somePageSelected: boolean;
+  onToggleAll: () => void;
+}) {
   const navigate = useNavigate();
 
   return (
     <div className="rounded-xl border border-neutral-medium overflow-hidden">
-      <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-4 py-2 bg-neutral-light border-b border-neutral-medium">
+      {/* header */}
+      <div className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-2 bg-neutral-light border-b border-neutral-medium">
+        <Checkbox
+          checked={allPageSelected}
+          indeterminate={somePageSelected}
+          onChange={onToggleAll}
+        />
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide">Service</span>
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide w-20 text-right">Latency</span>
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide w-24 text-right">Last check</span>
@@ -284,8 +456,8 @@ function ServiceList({ services }: { services: Service[] }) {
       </div>
 
       {services.map((service, i) => {
-        const cfg = statusConfig[service.status] ?? statusConfig.PAUSED;
-        const latency = service.latency != null ? `${service.latency}ms` : "—";
+        const cfg    = statusConfig[service.status] ?? statusConfig.PAUSED;
+        const latency  = service.latency != null ? `${service.latency}ms` : "—";
         const lastCheck = service.lastCheck
           ? new Date(service.lastCheck).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })
           : "—";
@@ -293,17 +465,25 @@ function ServiceList({ services }: { services: Service[] }) {
         const sslDays = service.ssl_expires_at
           ? Math.ceil((new Date(service.ssl_expires_at).getTime() - Date.now()) / 86400000)
           : null;
-        const showSsl = sslDays !== null && sslDays <= 30;
+        const showSsl  = sslDays !== null && sslDays <= 30;
         const sslColor = sslDays !== null && sslDays <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning";
+        const isSelected = selected.has(service.id);
 
         return (
           <div
             key={service.id}
             onClick={() => navigate(`/service-details/${service.id}`)}
-            className={`grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-4 py-3 cursor-pointer transition-colors hover:bg-surface-hover ${
-              i !== services.length - 1 ? "border-b border-neutral-medium" : ""
-            }`}
+            className={`grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-3 cursor-pointer transition-colors
+              ${isSelected ? "bg-primary/5" : "hover:bg-surface-hover"}
+              ${i !== services.length - 1 ? "border-b border-neutral-medium" : ""}`}
           >
+            <div onClick={(e) => { e.stopPropagation(); }}>
+              <Checkbox
+                checked={isSelected}
+                onChange={() => onToggleSelect(service.id)}
+              />
+            </div>
+
             <div className="flex items-center gap-3 min-w-0">
               <span className={`w-2 h-2 flex-shrink-0 rounded-full ${cfg.dot}`} />
               <div className="min-w-0">
@@ -312,9 +492,7 @@ function ServiceList({ services }: { services: Service[] }) {
                 {service.tags && service.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-1">
                     {service.tags.slice(0, 3).map((tag) => (
-                      <span key={tag} className="px-1.5 py-0.5 rounded text-xs bg-primary/10 text-primary">
-                        {tag}
-                      </span>
+                      <span key={tag} className="px-1.5 py-0.5 rounded text-xs bg-primary/10 text-primary">{tag}</span>
                     ))}
                     {service.tags.length > 3 && (
                       <span className="text-xs text-secondary-light">+{service.tags.length - 3}</span>

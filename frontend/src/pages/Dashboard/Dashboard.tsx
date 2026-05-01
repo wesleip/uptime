@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { IconLayoutGrid, IconList } from "@tabler/icons-react";
+import { IconLayoutGrid, IconList, IconFilter, IconX, IconDeviceTv } from "@tabler/icons-react";
 import ServiceCard from "../../components/services/ServiceCard";
 import api from "../../services/api";
 import {
@@ -23,6 +23,8 @@ interface Service {
   lastCheck?: string | null;
   tags?: string[];
   ssl_expires_at?: string | null;
+  creator_username?: string | null;
+  creator_area?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -32,6 +34,14 @@ const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: s
   PAUSED: { dot: "bg-neutral-medium", badge: "bg-neutral-light text-secondary-light", label: "PAUSED" },
   MAINTENANCE: { dot: "bg-blue-400", badge: "bg-blue-500/15 text-blue-500", label: "MAINTENANCE" },
 };
+
+const STATUS_OPTIONS: { value: ServiceStatus | ""; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "UP", label: "UP" },
+  { value: "DOWN", label: "DOWN" },
+  { value: "DEGRADED", label: "Degraded" },
+  { value: "PAUSED", label: "Paused" },
+];
 
 function calculateAverageUptime(services: Service[]) {
   if (services.length === 0) return 0;
@@ -47,9 +57,17 @@ function calculateAverageUptime(services: Service[]) {
 }
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  // Filters
+  const [showFilters, setShowFilters] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<ServiceStatus | "">("");
+  const [filterTag, setFilterTag] = useState("");
+  const [filterArea, setFilterArea] = useState("");
+  const [filterResponsible, setFilterResponsible] = useState("");
 
   useEffect(() => {
     async function fetchServices() {
@@ -68,21 +86,69 @@ export default function Dashboard() {
     return () => clearInterval(interval);
   }, []);
 
-  const total = services.length;
-  const online = services.filter((s) => s.status === "UP").length;
-  const offline = services.filter((s) => s.status === "DOWN").length;
-  const degraded = services.filter((s) => s.status === "DEGRADED").length;
-  const paused = services.filter((s) => s.status === "PAUSED").length;
-  const avgUptime = calculateAverageUptime(services);
+  // Derive unique option lists
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    services.forEach((s) => s.tags?.forEach((t) => set.add(t)));
+    return Array.from(set).sort();
+  }, [services]);
+
+  const allAreas = useMemo(() => {
+    const set = new Set<string>();
+    services.forEach((s) => { if (s.creator_area) set.add(s.creator_area); });
+    return Array.from(set).sort();
+  }, [services]);
+
+  const allResponsibles = useMemo(() => {
+    const set = new Set<string>();
+    services.forEach((s) => { if (s.creator_username) set.add(s.creator_username); });
+    return Array.from(set).sort();
+  }, [services]);
+
+  const activeFilterCount = [filterStatus, filterTag, filterArea, filterResponsible].filter(Boolean).length;
+
+  const filteredServices = useMemo(() => {
+    return services.filter((s) => {
+      if (filterStatus && s.status !== filterStatus) return false;
+      if (filterTag && !(s.tags ?? []).includes(filterTag)) return false;
+      if (filterArea && s.creator_area !== filterArea) return false;
+      if (filterResponsible && s.creator_username !== filterResponsible) return false;
+      return true;
+    });
+  }, [services, filterStatus, filterTag, filterArea, filterResponsible]);
+
+  function clearFilters() {
+    setFilterStatus("");
+    setFilterTag("");
+    setFilterArea("");
+    setFilterResponsible("");
+  }
+
+  const total = filteredServices.length;
+  const online = filteredServices.filter((s) => s.status === "UP").length;
+  const offline = filteredServices.filter((s) => s.status === "DOWN").length;
+  const degraded = filteredServices.filter((s) => s.status === "DEGRADED").length;
+  const paused = filteredServices.filter((s) => s.status === "PAUSED").length;
+  const avgUptime = calculateAverageUptime(filteredServices);
 
   return (
     <div className="space-y-8">
       {/* PAGE HEADER */}
-      <div>
-        <h1 className="text-2xl font-semibold text-secondary">Dashboard</h1>
-        <p className="text-sm text-secondary-light mt-1">
-          Overview of all monitored endpoints
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-secondary">Dashboard</h1>
+          <p className="text-sm text-secondary-light mt-1">
+            Overview of all monitored endpoints
+          </p>
+        </div>
+        <button
+          onClick={() => navigate("/kiosk")}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-medium bg-surface text-secondary-light hover:text-secondary hover:bg-surface-hover transition-colors text-sm"
+          title="Kiosk mode"
+        >
+          <IconDeviceTv size={16} />
+          <span className="hidden sm:inline">Kiosk</span>
+        </button>
       </div>
 
       {/* METRIC CARDS */}
@@ -102,7 +168,30 @@ export default function Dashboard() {
             Services
           </h2>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-secondary-light">{services.length} total</span>
+            <span className="text-xs text-secondary-light">
+              {activeFilterCount > 0
+                ? `${filteredServices.length} of ${services.length}`
+                : `${services.length} total`}
+            </span>
+
+            {/* Filter toggle */}
+            <button
+              onClick={() => setShowFilters((p) => !p)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-colors
+                ${showFilters
+                  ? "bg-primary/10 border-primary/20 text-primary"
+                  : "bg-surface border-neutral-medium text-secondary-light hover:text-secondary hover:bg-surface-hover"}`}
+            >
+              <IconFilter size={13} />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="ml-0.5 w-4 h-4 rounded-full bg-primary text-white text-[9px] font-bold flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            {/* View mode */}
             <div className="flex items-center gap-1 bg-neutral-light rounded-lg p-1">
               <button
                 onClick={() => setViewMode("grid")}
@@ -130,18 +219,123 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* Filter panel */}
+        {showFilters && (
+          <div className="mb-4 rounded-xl border border-neutral-medium bg-surface p-4 space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Status */}
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Status</label>
+                <div className="flex flex-wrap gap-1">
+                  {STATUS_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      onClick={() => setFilterStatus(opt.value as ServiceStatus | "")}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors
+                        ${filterStatus === opt.value
+                          ? "bg-primary text-white border-primary"
+                          : "bg-surface border-neutral-medium text-secondary-light hover:border-primary/40 hover:text-secondary"}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tag */}
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Tag</label>
+                <select
+                  value={filterTag}
+                  onChange={(e) => setFilterTag(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-medium bg-surface text-secondary text-sm px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="">All tags</option>
+                  {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+
+              {/* Area */}
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Area</label>
+                <select
+                  value={filterArea}
+                  onChange={(e) => setFilterArea(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-medium bg-surface text-secondary text-sm px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="">All areas</option>
+                  {allAreas.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+              </div>
+
+              {/* Responsible */}
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Responsible</label>
+                <select
+                  value={filterResponsible}
+                  onChange={(e) => setFilterResponsible(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-medium bg-surface text-secondary text-sm px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="">All users</option>
+                  {allResponsibles.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+            </div>
+
+            {activeFilterCount > 0 && (
+              <div className="flex items-center gap-2">
+                {/* Active filter chips */}
+                <div className="flex flex-wrap gap-1.5 flex-1">
+                  {filterStatus && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
+                      Status: {filterStatus}
+                      <button onClick={() => setFilterStatus("")}><IconX size={10} /></button>
+                    </span>
+                  )}
+                  {filterTag && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
+                      Tag: {filterTag}
+                      <button onClick={() => setFilterTag("")}><IconX size={10} /></button>
+                    </span>
+                  )}
+                  {filterArea && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
+                      Area: {filterArea}
+                      <button onClick={() => setFilterArea("")}><IconX size={10} /></button>
+                    </span>
+                  )}
+                  {filterResponsible && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
+                      By: {filterResponsible}
+                      <button onClick={() => setFilterResponsible("")}><IconX size={10} /></button>
+                    </span>
+                  )}
+                </div>
+                <button
+                  onClick={clearFilters}
+                  className="text-xs text-secondary-light hover:text-secondary transition-colors"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="text-center py-12 text-secondary-light text-sm">Loading services...</div>
-        ) : services.length === 0 ? (
-          <div className="text-center py-12 text-secondary-light text-sm">No services registered yet</div>
+        ) : filteredServices.length === 0 ? (
+          <div className="text-center py-12 text-secondary-light text-sm">
+            {services.length === 0 ? "No services registered yet" : "No services match the active filters"}
+          </div>
         ) : viewMode === "grid" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            {services.map((service) => (
+            {filteredServices.map((service) => (
               <ServiceCard key={service.id} service={service} />
             ))}
           </div>
         ) : (
-          <ServiceList services={services} />
+          <ServiceList services={filteredServices} />
         )}
       </div>
     </div>
@@ -204,6 +398,11 @@ function ServiceList({ services }: { services: Service[] }) {
                       </span>
                     )}
                   </div>
+                )}
+                {service.creator_username && (
+                  <p className="text-[10px] text-secondary-light mt-0.5 truncate">
+                    {service.creator_area ? `${service.creator_area} · ` : ""}{service.creator_username}
+                  </p>
                 )}
               </div>
             </div>

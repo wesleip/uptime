@@ -67,6 +67,50 @@ function ConfigField({
     </div>
   );
 }
+function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+  const [input, setInput] = useState("");
+
+  function addTag(raw: string) {
+    const tag = raw.trim().replace(/,+$/, "").trim();
+    if (tag && !tags.includes(tag)) onChange([...tags, tag]);
+    setInput("");
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addTag(input);
+    } else if (e.key === "Backspace" && input === "" && tags.length > 0) {
+      onChange(tags.slice(0, -1));
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1.5 p-2 rounded-md bg-neutral-light min-h-[38px] items-center focus-within:ring-1 focus-within:ring-primary/40">
+      {tags.map((tag) => (
+        <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 text-primary text-xs">
+          {tag}
+          <button
+            type="button"
+            onClick={() => onChange(tags.filter((t) => t !== tag))}
+            className="hover:text-error transition-colors leading-none"
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={handleKeyDown}
+        onBlur={() => input.trim() && addTag(input)}
+        placeholder={tags.length === 0 ? "Add tags…" : ""}
+        className="flex-1 min-w-[80px] bg-transparent text-secondary text-xs placeholder:text-secondary-light focus:outline-none"
+      />
+    </div>
+  );
+}
+
 type SaveState = "idle" | "saving" | "saved" | "error";
 type UptimePeriod = "24h" | "7d" | "30d" | "all";
 
@@ -571,6 +615,10 @@ export default function ServiceDetails() {
                 value={form?.url || ""}
                 onChange={(e) => setForm((p) => (p ? { ...p, url: e.target.value } : p))}
                 className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+              <TagEditor
+                tags={form?.tags ?? []}
+                onChange={(tags) => setForm((p) => (p ? { ...p, tags } : p))}
               />
             </div>
           )}

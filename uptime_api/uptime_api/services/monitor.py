@@ -13,6 +13,9 @@ from sqlalchemy import select
 
 from uptime_api.database.engine import AsyncSessionLocal
 from uptime_api.database.models import (
+    AlertORM,
+    AlertRuleORM,
+    AlertSilenceORM,
     CheckORM,
     EventORM,
     MaintenanceWindowORM,
@@ -85,6 +88,33 @@ def _due_for_check(snap: ServiceSnapshot, now: datetime) -> bool:
         return True
     elapsed = (now - snap.last_check).total_seconds()
     return elapsed >= snap.check_interval
+
+
+def _get_alert_rule(rules, service_id: int):
+    """Return the most specific enabled rule for a service (service-level beats global)."""
+    for r in rules:
+        if r["service_id"] == service_id:
+            return r
+    for r in rules:
+        if r["service_id"] is None:
+            return r
+    return None
+
+
+def _is_silenced(silences, service_id: int, now: datetime) -> bool:
+    now_utc = now.astimezone(timezone.utc)
+    for s in silences:
+        if s["service_id"] is not None and s["service_id"] != service_id:
+            continue
+        start = s["starts_at"] if s["starts_at"].tzinfo else s["starts_at"].replace(tzinfo=timezone.utc)
+        if start > now_utc:
+            continue
+        if s["ends_at"] is not None:
+            end = s["ends_at"] if s["ends_at"].tzinfo else s["ends_at"].replace(tzinfo=timezone.utc)
+            if now_utc > end:
+                continue
+        return True
+    return False
 
 
 def _is_in_maintenance(windows, service_id: int, now: datetime) -> bool:
@@ -374,6 +404,30 @@ async def _tick():
         maint_result = await session.execute(select(MaintenanceWindowORM))
         maintenance_windows = maint_result.scalars().all()
 
+        rules_result = await session.execute(
+            select(AlertRuleORM).where(AlertRuleORM.enabled == True)  # noqa: E712
+        )
+        alert_rules = [
+            {
+                "service_id": r.service_id,
+                "min_consecutive_failures": r.min_consecutive_failures,
+                "notify_down": r.notify_down,
+                "notify_degraded": r.notify_degraded,
+                "notify_recovery": r.notify_recovery,
+            }
+            for r in rules_result.scalars().all()
+        ]
+
+        silences_result = await session.execute(select(AlertSilenceORM))
+        alert_silences = [
+            {
+                "service_id": s.service_id,
+                "starts_at": s.starts_at,
+                "ends_at": s.ends_at,
+            }
+            for s in silences_result.scalars().all()
+        ]
+
         g = SettingsSnapshot(
             check_interval=settings_orm.check_interval,
             timeout=settings_orm.timeout,
@@ -477,10 +531,54 @@ async def _tick():
                 session.add(CheckORM(service_id=snap.id, status=new_status,
                                      latency=service.latency, timestamp=now))
 
+                now_utc = datetime.now(timezone.utc)
+
                 if prev_status != new_status:
                     session.add(EventORM(service_id=snap.id, type=new_status,
-                                         created_at=datetime.now(timezone.utc)))
-                    await _notify(snap, g, prev_status, new_status)
+                                         created_at=now_utc))
+
+                rule = _get_alert_rule(alert_rules, snap.id)
+                threshold = rule["min_consecutive_failures"] if rule else 1
+                silenced = _is_silenced(alert_silences, snap.id, now)
+
+                if new_status in ("DOWN", "DEGRADED") and service.failure_count >= threshold:
+                    existing = await session.execute(
+                        select(AlertORM).where(
+                            AlertORM.service_id == snap.id,
+                            AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                        ).limit(1)
+                    )
+                    if existing.scalar_one_or_none() is None:
+                        session.add(AlertORM(
+                            service_id=snap.id,
+                            type=new_status,
+                            status="ACTIVE",
+                            created_at=now_utc,
+                        ))
+                        if not silenced:
+                            should_notify = True
+                            if rule:
+                                if new_status == "DOWN" and not rule["notify_down"]:
+                                    should_notify = False
+                                elif new_status == "DEGRADED" and not rule["notify_degraded"]:
+                                    should_notify = False
+                            if should_notify:
+                                await _notify(snap, g, prev_status, new_status)
+
+                elif new_status == "UP" and prev_status in ("DOWN", "DEGRADED"):
+                    active_q = await session.execute(
+                        select(AlertORM).where(
+                            AlertORM.service_id == snap.id,
+                            AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                        )
+                    )
+                    for alert in active_q.scalars():
+                        alert.status = "RESOLVED"
+                        alert.resolved_at = now_utc
+
+                    if not silenced:
+                        if rule is None or rule["notify_recovery"]:
+                            await _notify(snap, g, prev_status, new_status)
 
 
 async def monitor_loop():

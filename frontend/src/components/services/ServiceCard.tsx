@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { IconCheck } from "@tabler/icons-react";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
 type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
@@ -62,7 +63,15 @@ function SslBadge({ ssl_expires_at }: { ssl_expires_at?: string | null }) {
   );
 }
 
-export default function ServiceCard({ service }: { service: Service }) {
+export default function ServiceCard({
+  service,
+  selected = false,
+  onToggleSelect,
+}: {
+  service: Service;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+}) {
   const navigate = useNavigate();
   const cfg = statusConfig[service.status] ?? statusConfig.PAUSED;
 
@@ -74,10 +83,22 @@ export default function ServiceCard({ service }: { service: Service }) {
   return (
     <div
       onClick={() => navigate(`/service-details/${service.id}`)}
-      className="group relative rounded-2xl p-5 bg-surface border border-neutral-medium shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1"
+      className={`group relative rounded-2xl p-5 bg-surface border shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1
+        ${selected ? "border-primary ring-2 ring-primary/25" : "border-neutral-medium"}`}
     >
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-semibold text-sm text-secondary truncate pr-2">{service.name}</h2>
+      <div className="flex items-center justify-between mb-3 gap-2">
+        {onToggleSelect && (
+          <div
+            onClick={(e) => { e.stopPropagation(); onToggleSelect(); }}
+            className={`w-[18px] h-[18px] rounded flex-shrink-0 border-2 flex items-center justify-center transition-colors
+              ${selected
+                ? "bg-primary border-primary"
+                : "border-neutral-medium bg-surface hover:border-primary/60"}`}
+          >
+            {selected && <IconCheck size={11} stroke={3} className="text-white" />}
+          </div>
+        )}
+        <h2 className="font-semibold text-sm text-secondary truncate flex-1">{service.name}</h2>
         <span className={`w-2.5 h-2.5 flex-shrink-0 rounded-full ${cfg.dot}`} />
       </div>
 

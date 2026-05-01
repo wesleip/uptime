@@ -8,8 +8,11 @@ import ServiceDetails from "../pages/Services/ServiceDetails";
 import ListService from "../pages/Services/ListServices";
 import ListData from "../pages/Data/Analytics";
 import Settings from "../pages/Settings/Settings";
+import AlertCenter from "../pages/Alerts/AlertCenter";
+import AuditLog from "../pages/Audit/AuditLog";
 import StatusPages from "../pages/StatusPages/StatusPages";
 import StatusPage from "../pages/Public/StatusPage";
+import KioskDashboard from "../pages/Kiosk/KioskDashboard";
 import Layout from "../components/layout/Layout";
 import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
@@ -23,17 +26,20 @@ export default function AppRoutes() {
       <Route path="/status/:slug" element={<StatusPage />} />
 
       <Route element={<PrivateRoute />}>
+        <Route path="/kiosk" element={<KioskDashboard />} />
         <Route element={<Layout />}>
           {/* All authenticated users */}
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/list-services" element={<ListService />} />
           <Route path="/service-details/:id" element={<ServiceDetails />} />
+          <Route path="/alerts" element={<AlertCenter />} />
           <Route path="/settings" element={<Settings />} />
 
           {/* Admin only */}
           <Route element={<AdminRoute />}>
             <Route path="/list-users" element={<ListUsers />} />
             <Route path="/analytics" element={<ListData />} />
+            <Route path="/audit-log" element={<AuditLog />} />
             <Route path="/status-pages" element={<StatusPages />} />
           </Route>
 

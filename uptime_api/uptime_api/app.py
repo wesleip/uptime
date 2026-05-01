@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from uptime_api.database.init_db import init_db
-from uptime_api.routers import analytics, auth, events, public, services, settings, users
+from uptime_api.routers import alerts, analytics, audit, auth, events, public, services, settings, users
 from uptime_api.services.monitor import monitor_loop
 
 
@@ -38,6 +38,8 @@ app.include_router(settings.router, prefix="/api/v1/settings", tags=["settings"]
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(events.router, prefix="/api/v1/events", tags=["events"])
 app.include_router(public.router, prefix="/api/v1/public", tags=["public"])
+app.include_router(alerts.router, prefix="/api/v1/alerts", tags=["alerts"])
+app.include_router(audit.router, prefix="/api/v1/audit", tags=["audit"])
 
 
 @app.get("/health_check")

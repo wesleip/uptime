@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import get_current_user, get_db
 from uptime_api.database.models import (
+    AuditLogORM,
     CheckORM,
     EventORM,
     IncidentORM,
@@ -36,9 +37,35 @@ BR_TZ = timezone(timedelta(hours=-3))
 
 
 # =========================================================
+# AUDIT HELPER
+# =========================================================
+def _audit(
+    db,
+    user: UserORM,
+    action: str,
+    entity_id: Optional[int],
+    entity_name: str,
+    changes: Optional[dict] = None,
+) -> None:
+    db.add(AuditLogORM(
+        user_id=user.id,
+        username=user.username,
+        action=action,
+        entity_id=entity_id,
+        entity_name=entity_name,
+        changes=changes or None,
+        created_at=datetime.now(timezone.utc),
+    ))
+
+
+# =========================================================
 # HELPERS
 # =========================================================
-def _to_public(s: ServiceORM, creator_username: Optional[str] = None) -> ServicePublicSchema:
+def _to_public(
+    s: ServiceORM,
+    creator_username: Optional[str] = None,
+    creator_area: Optional[str] = None,
+) -> ServicePublicSchema:
     return ServicePublicSchema(
         id=s.id,
         name=s.name,
@@ -55,6 +82,7 @@ def _to_public(s: ServiceORM, creator_username: Optional[str] = None) -> Service
         domain_expires_at=s.domain_expires_at,
         created_by=s.created_by,
         creator_username=creator_username,
+        creator_area=creator_area,
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
     )
@@ -99,13 +127,9 @@ async def create_service(
     await db.commit()
     await db.refresh(new_service)
 
-    db.add(
-        EventORM(
-            service_id=new_service.id,
-            type="STARTED",
-            created_at=datetime.now(timezone.utc),
-        )
-    )
+    db.add(EventORM(service_id=new_service.id, type="STARTED",
+                    created_at=datetime.now(timezone.utc)))
+    _audit(db, current_user, "CREATED", new_service.id, new_service.name)
     await db.commit()
     return _to_public(new_service)
 
@@ -128,12 +152,19 @@ async def list_services(
 
     creator_ids = {s.created_by for s in services if s.created_by is not None}
     usernames: dict[int, str] = {}
+    areas: dict[int, str] = {}
     if creator_ids:
         u_result = await db.execute(select(UserORM).where(UserORM.id.in_(creator_ids)))
         for u in u_result.scalars().all():
             usernames[u.id] = u.username
+            areas[u.id] = u.area
 
-    return {"services": [_to_public(s, usernames.get(s.created_by)) for s in services]}
+    return {
+        "services": [
+            _to_public(s, usernames.get(s.created_by), areas.get(s.created_by))
+            for s in services
+        ]
+    }
 
 
 # =========================================================
@@ -239,6 +270,10 @@ async def update_service(
     if current_user.role != "admin" and s.created_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
 
+    _tracked = ["name", "url", "tags", "monitor_type", "tcp_port",
+                "slack_webhook_url", "discord_webhook_url"]
+    old_vals = {f: getattr(s, f) for f in _tracked}
+
     s.name = service_data.name
     s.url = service_data.url
     s.tags = service_data.tags
@@ -246,6 +281,12 @@ async def update_service(
     s.tcp_port = service_data.tcp_port
     s.slack_webhook_url = service_data.slack_webhook_url
     s.discord_webhook_url = service_data.discord_webhook_url
+
+    new_vals = {f: getattr(s, f) for f in _tracked}
+    diff = {k: {"from": old_vals[k], "to": new_vals[k]}
+            for k in _tracked if old_vals[k] != new_vals[k]}
+
+    _audit(db, current_user, "UPDATED", s.id, s.name, diff if diff else None)
     await db.commit()
     await db.refresh(s)
     return _to_public(s)
@@ -265,8 +306,76 @@ async def delete_service(
         raise HTTPException(
             status_code=403, detail="Not authorized to delete this service"
         )
+    _audit(db, current_user, "DELETED", s.id, s.name)
     await db.delete(s)
     await db.commit()
+
+
+# =========================================================
+# BATCH OPERATIONS
+# =========================================================
+@router.post("/batch/pause")
+async def batch_pause(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    ids = [int(i) for i in payload.get("ids", [])]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No ids provided")
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    services = result.scalars().all()
+    now = datetime.now(timezone.utc)
+    for s in services:
+        s.paused = True
+        s.status = "PAUSED"
+        db.add(EventORM(service_id=s.id, type="PAUSED", created_at=now))
+        _audit(db, current_user, "BATCH_PAUSED", s.id, s.name)
+    await db.commit()
+    return {"updated": len(services)}
+
+
+@router.post("/batch/resume")
+async def batch_resume(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    ids = [int(i) for i in payload.get("ids", [])]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No ids provided")
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    services = result.scalars().all()
+    now = datetime.now(timezone.utc)
+    for s in services:
+        s.paused = False
+        db.add(EventORM(service_id=s.id, type="RESUMED", created_at=now))
+        _audit(db, current_user, "BATCH_RESUMED", s.id, s.name)
+    await db.commit()
+    return {"updated": len(services)}
+
+
+@router.post("/batch/delete")
+async def batch_delete(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    ids = [int(i) for i in payload.get("ids", [])]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No ids provided")
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    services = result.scalars().all()
+    deleted = skipped = 0
+    for s in services:
+        if current_user.role != "admin" and s.created_by != current_user.id:
+            skipped += 1
+            continue
+        _audit(db, current_user, "BATCH_DELETED", s.id, s.name)
+        await db.delete(s)
+        deleted += 1
+    await db.commit()
+    return {"deleted": deleted, "skipped": skipped}
 
 
 # =========================================================
@@ -276,18 +385,14 @@ async def delete_service(
 async def pause_service(
     service_id: int,
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(get_current_user),
 ):
     s = await _find(db, service_id)
     s.paused = True
     s.status = "PAUSED"
-    db.add(
-        EventORM(
-            service_id=s.id,
-            type="PAUSED",
-            created_at=datetime.now(timezone.utc),
-        )
-    )
+    db.add(EventORM(service_id=s.id, type="PAUSED",
+                    created_at=datetime.now(timezone.utc)))
+    _audit(db, current_user, "PAUSED", s.id, s.name)
     await db.commit()
     return {"message": "Service paused"}
 
@@ -296,17 +401,13 @@ async def pause_service(
 async def resume_service(
     service_id: int,
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(get_current_user),
 ):
     s = await _find(db, service_id)
     s.paused = False
-    db.add(
-        EventORM(
-            service_id=s.id,
-            type="RESUMED",
-            created_at=datetime.now(timezone.utc),
-        )
-    )
+    db.add(EventORM(service_id=s.id, type="RESUMED",
+                    created_at=datetime.now(timezone.utc)))
+    _audit(db, current_user, "RESUMED", s.id, s.name)
     await db.commit()
     return {"message": "Service resumed"}
 

@@ -12,9 +12,11 @@ from sqlalchemy import (
     String,
     Text,
 )
+
 from sqlalchemy.orm import Mapped, mapped_column
 
 from uptime_api.database.engine import Base
+
 
 
 class UserORM(Base):
@@ -165,4 +167,72 @@ class StatusPageORM(Base):
     service_ids: Mapped[list] = mapped_column(JSON, default=list)
     created_by: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class AlertRuleORM(Base):
+    __tablename__ = "alert_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE"), nullable=True
+    )
+    min_consecutive_failures: Mapped[int] = mapped_column(Integer, default=1)
+    notify_down: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_degraded: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AlertSilenceORM(Base):
+    __tablename__ = "alert_silences"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE"), nullable=True
+    )
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AlertORM(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE")
+    )
+    type: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(50), default="ACTIVE")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    acknowledged_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class AuditLogORM(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    username: Mapped[str] = mapped_column(String(255))
+    action: Mapped[str] = mapped_column(String(50))
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    entity_name: Mapped[str] = mapped_column(String(255))
+    changes: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_audit_log_created_at", "created_at"),
     )

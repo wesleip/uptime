@@ -31,6 +31,7 @@ class ServicePublicSchema(BaseModel):
     domain_expires_at: Optional[datetime] = None
     created_by: Optional[int] = None
     creator_username: Optional[str] = None
+    creator_area: Optional[str] = None
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
 

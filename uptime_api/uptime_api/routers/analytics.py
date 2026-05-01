@@ -1,8 +1,8 @@
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import get_db, require_admin
@@ -149,4 +149,47 @@ async def get_analytics(
         "incidents": incidents,
         "services": services_data,
         "health_distribution": health_distribution,
+    }
+
+
+@router.get("/heatmap")
+async def get_heatmap(
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=89)
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
+
+    all_days = [(start + timedelta(days=i)).isoformat() for i in range(90)]
+
+    svc_result = await db.execute(select(ServiceORM).order_by(ServiceORM.name))
+    services = svc_result.scalars().all()
+
+    agg_result = await db.execute(
+        select(
+            CheckORM.service_id,
+            func.date(CheckORM.timestamp).label("day"),
+            func.count().label("total"),
+            func.count(case((CheckORM.status == "UP", 1))).label("up_count"),
+        )
+        .where(CheckORM.timestamp >= start_dt)
+        .group_by(CheckORM.service_id, func.date(CheckORM.timestamp))
+    )
+
+    day_map: dict[int, dict[str, float]] = defaultdict(dict)
+    for row in agg_result:
+        pct = round((row.up_count / row.total) * 100, 1) if row.total else 100.0
+        day_map[row.service_id][str(row.day)] = pct
+
+    return {
+        "days": all_days,
+        "services": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "uptimes": [day_map[s.id].get(d) for d in all_days],
+            }
+            for s in services
+        ],
     }

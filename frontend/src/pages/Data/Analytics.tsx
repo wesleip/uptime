@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
   CartesianGrid, PieChart, Pie, Cell, Legend,
@@ -109,10 +109,10 @@ export default function Analytics() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
         {/* INCIDENTS */}
-        <div className="bg-surface border border-neutral-medium rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-secondary mb-4">Incident timeline</h2>
+        <div className="bg-surface border border-neutral-medium rounded-xl p-5 flex flex-col">
+          <h2 className="text-sm font-semibold text-secondary mb-4 flex-shrink-0">Incident timeline</h2>
           {incidents.length > 0 ? (
-            <div className="space-y-2">
+            <div className="overflow-y-auto max-h-64 space-y-2 pr-1">
               {incidents.map((i, idx) => (
                 <div key={idx} className="flex items-center justify-between py-2 border-b border-neutral-medium last:border-0">
                   <span className="text-xs text-secondary-light w-24 flex-shrink-0">{i.time}</span>
@@ -186,6 +186,9 @@ export default function Analytics() {
           <div className="p-6"><EmptyState message="No services registered" /></div>
         )}
       </div>
+
+      {/* HEATMAP */}
+      <UptimeHeatmap />
     </div>
   );
 }
@@ -227,6 +230,153 @@ function EmptyState({ message }: { message: string }) {
   return (
     <div className="flex items-center justify-center h-full text-secondary-light text-sm">
       {message}
+    </div>
+  );
+}
+
+/* ── Uptime Heatmap ── */
+
+interface HeatmapService { id: number; name: string; uptimes: (number | null)[]; }
+interface HeatmapData { days: string[]; services: HeatmapService[]; }
+
+interface TooltipState { x: number; y: number; date: string; service: string; uptime: number | null; }
+
+const CELL = 10;
+const GAP = 2;
+const CELL_TOTAL = CELL + GAP;
+const NAME_W = 120;
+
+function cellClass(uptime: number | null): string {
+  if (uptime === null) return "bg-neutral-medium/30";
+  if (uptime >= 100)   return "bg-success";
+  if (uptime >= 99)    return "bg-success/80";
+  if (uptime >= 95)    return "bg-success/60";
+  if (uptime >= 80)    return "bg-success/40";
+  if (uptime >= 50)    return "bg-warning/70";
+  if (uptime > 0)      return "bg-error/50";
+  return "bg-error";
+}
+
+function tooltipColor(uptime: number | null): string {
+  if (uptime === null) return "text-secondary-light";
+  if (uptime >= 95) return "text-success";
+  if (uptime >= 50) return "text-warning";
+  return "text-error";
+}
+
+function UptimeHeatmap() {
+  const [heatmap, setHeatmap] = useState<HeatmapData | null>(null);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api.get<HeatmapData>("/api/v1/analytics/heatmap")
+      .then((r) => setHeatmap(r.data))
+      .catch(() => {});
+  }, []);
+
+  const monthLabels = useMemo(() => {
+    if (!heatmap) return [];
+    const labels: { label: string; index: number }[] = [];
+    heatmap.days.forEach((d, i) => {
+      const date = new Date(d + "T00:00:00");
+      if (date.getDate() === 1 || i === 0) {
+        labels.push({
+          label: date.toLocaleDateString("en-US", { month: "short" }),
+          index: i,
+        });
+      }
+    });
+    return labels;
+  }, [heatmap]);
+
+  return (
+    <div className="bg-surface border border-neutral-medium rounded-xl p-5">
+      <div className="mb-4">
+        <h2 className="text-sm font-semibold text-secondary">90-day uptime heatmap</h2>
+        <p className="text-xs text-secondary-light mt-0.5">Daily uptime per service — last 90 days</p>
+      </div>
+
+      {!heatmap ? (
+        <div className="h-24 flex items-center justify-center text-secondary-light text-sm">Loading…</div>
+      ) : heatmap.services.length === 0 ? (
+        <div className="h-24 flex items-center justify-center text-secondary-light text-sm">No services registered</div>
+      ) : (
+        <div ref={containerRef} className="overflow-x-auto">
+          <div style={{ minWidth: NAME_W + 90 * CELL_TOTAL }}>
+
+            {/* Month labels */}
+            <div className="relative h-4 mb-1" style={{ marginLeft: NAME_W }}>
+              {monthLabels.map(({ label, index }) => (
+                <span
+                  key={`${label}-${index}`}
+                  className="absolute text-[10px] text-secondary-light"
+                  style={{ left: index * CELL_TOTAL }}
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+
+            {/* Rows */}
+            <div className="space-y-0.5">
+              {heatmap.services.map((svc) => (
+                <div key={svc.id} className="flex items-center">
+                  <span
+                    className="text-[11px] text-secondary-light text-right truncate pr-2 flex-shrink-0"
+                    style={{ width: NAME_W }}
+                    title={svc.name}
+                  >
+                    {svc.name}
+                  </span>
+                  <div className="flex flex-shrink-0" style={{ gap: GAP }}>
+                    {svc.uptimes.map((uptime, i) => (
+                      <div
+                        key={i}
+                        className={`rounded-sm flex-shrink-0 ${cellClass(uptime)}`}
+                        style={{ width: CELL, height: CELL }}
+                        onMouseMove={(e) =>
+                          setTooltip({ x: e.clientX, y: e.clientY, date: heatmap.days[i], service: svc.name, uptime })
+                        }
+                        onMouseLeave={() => setTooltip(null)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Legend */}
+            <div className="flex items-center gap-1.5 mt-4 justify-end">
+              <span className="text-[10px] text-secondary-light">Less</span>
+              {[null, 0, 50, 80, 95, 99, 100].map((v) => (
+                <div
+                  key={String(v)}
+                  className={`rounded-sm ${cellClass(v)}`}
+                  style={{ width: CELL, height: CELL }}
+                  title={v === null ? "No data" : `${v}%`}
+                />
+              ))}
+              <span className="text-[10px] text-secondary-light">More</span>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* Tooltip (portal-style fixed) */}
+      {tooltip && (
+        <div
+          className="fixed z-50 pointer-events-none bg-surface border border-neutral-medium rounded-lg shadow-lg px-3 py-2 text-xs"
+          style={{ left: tooltip.x + 12, top: tooltip.y - 56 }}
+        >
+          <p className="font-medium text-secondary truncate max-w-[160px]">{tooltip.service}</p>
+          <p className="text-secondary-light">{tooltip.date}</p>
+          <p className={`font-semibold mt-0.5 ${tooltipColor(tooltip.uptime)}`}>
+            {tooltip.uptime === null ? "No data" : `${tooltip.uptime.toFixed(1)}% uptime`}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -35,11 +35,34 @@ interface Incident {
   updates: IncidentUpdate[];
 }
 
+interface PastIncident {
+  id: number;
+  service_id: number;
+  service_name: string;
+  title: string;
+  created_at: string;
+  resolved_at: string;
+  duration_min: number | null;
+  updates: IncidentUpdate[];
+}
+
+interface ScheduledMaintenance {
+  id: number;
+  service_id: number;
+  service_name: string;
+  start_at: string;
+  end_at: string;
+  reason: string;
+  active: boolean;
+}
+
 interface PageData {
   title: string;
   description: string;
   services: ServiceStatus[];
   active_incidents: Incident[];
+  past_incidents: PastIncident[];
+  scheduled_maintenance: ScheduledMaintenance[];
   generated_at: string;
 }
 
@@ -54,6 +77,20 @@ function timeAgo(iso: string): string {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
+}
+
+function fmtDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+  });
+}
+
+function fmtDuration(min: number | null): string {
+  if (min === null) return "";
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
 function barColor(uptime: number | null): string {
@@ -242,6 +279,55 @@ function systemSummary(services: ServiceStatus[]) {
   return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse" };
 }
 
+// ── PastIncidentRow ───────────────────────────────────────────────────────────
+
+function PastIncidentRow({ incident, isLast }: { incident: PastIncident; isLast: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className={!isLast ? "border-b border-neutral-medium" : ""}>
+      <div
+        className="px-5 py-4 flex items-start justify-between gap-3 cursor-pointer hover:bg-neutral-light/50 transition-colors"
+        onClick={() => incident.updates.length > 0 && setExpanded((v) => !v)}
+      >
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <span className="mt-1 w-2 h-2 rounded-full bg-success flex-shrink-0" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-secondary truncate">{incident.title}</p>
+            <div className="flex items-center gap-2 flex-wrap mt-0.5">
+              <span className="text-xs text-secondary-light">{incident.service_name}</span>
+              {incident.duration_min !== null && (
+                <span className="text-xs text-secondary-light">
+                  · lasted {fmtDuration(incident.duration_min)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-xs text-secondary-light whitespace-nowrap">
+            {fmtDateTime(incident.resolved_at)}
+          </span>
+          {incident.updates.length > 0 && (
+            <span className="text-secondary-light text-xs">{expanded ? "▲" : "▼"}</span>
+          )}
+        </div>
+      </div>
+
+      {expanded && incident.updates.length > 0 && (
+        <div className="px-5 pb-4 pt-0 border-t border-neutral-medium space-y-2 bg-neutral-light/30">
+          {[...incident.updates].reverse().map((u, i) => (
+            <div key={i} className="text-xs pt-2">
+              <p className="text-secondary-light">{fmtDateTime(u.timestamp)}</p>
+              <p className="text-secondary mt-0.5">{u.message}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── UptimeLegend ──────────────────────────────────────────────────────────────
 
 function UptimeLegend() {
@@ -270,6 +356,11 @@ export default function StatusPage() {
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState(false);
   const [, setTick] = useState(0);
+
+  useEffect(() => {
+    document.body.style.overflow = "auto";
+    return () => { document.body.style.overflow = ""; };
+  }, []);
 
   useEffect(() => {
     const fetchData = () => {
@@ -342,6 +433,45 @@ export default function StatusPage() {
           )}
         </div>
 
+        {/* ── Scheduled maintenance ──────────────────────────────── */}
+        {data.scheduled_maintenance.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
+              Scheduled Maintenance
+            </h2>
+            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+              {data.scheduled_maintenance.map((w, i) => (
+                <div
+                  key={w.id}
+                  className={`px-5 py-4 flex items-start gap-3 ${
+                    i !== data.scheduled_maintenance.length - 1 ? "border-b border-neutral-medium" : ""
+                  }`}
+                >
+                  <span className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
+                    w.active ? "bg-blue-400 animate-pulse" : "bg-neutral-medium"
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-secondary">{w.service_name}</span>
+                      {w.active && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-500/15 text-blue-500">
+                          IN PROGRESS
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-secondary-light mt-0.5">
+                      {fmtDateTime(w.start_at)} → {fmtDateTime(w.end_at)}
+                    </p>
+                    {w.reason && (
+                      <p className="text-xs text-secondary mt-1">{w.reason}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* ── Active incidents ────────────────────────────────────── */}
         {data.active_incidents.length > 0 && (
           <div className="space-y-2">
@@ -373,6 +503,24 @@ export default function StatusPage() {
         {data.services.length === 0 && (
           <div className="bg-surface border border-neutral-medium rounded-xl px-5 py-10 text-center text-secondary-light text-sm">
             No services configured.
+          </div>
+        )}
+
+        {/* ── Incident history ────────────────────────────────────── */}
+        {data.past_incidents.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
+              Incident History
+            </h2>
+            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+              {data.past_incidents.map((inc, i) => (
+                <PastIncidentRow
+                  key={inc.id}
+                  incident={inc}
+                  isLast={i === data.past_incidents.length - 1}
+                />
+              ))}
+            </div>
           </div>
         )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Edit,
@@ -12,6 +12,8 @@ import {
   Stop,
 } from "../../components/icons/StatusIcons";
 import api from "../../services/api";
+
+const API_BASE = (api.defaults.baseURL ?? "http://localhost:8000").replace(/\/$/, "");
 import { useTheme } from "../../contexts/ThemeContext";
 import {
   LineChart,
@@ -252,6 +254,7 @@ export default function ServiceDetails() {
   const [expandedIncident, setExpandedIncident] = useState<number | null>(null);
   const [updateMsg, setUpdateMsg] = useState<Record<number, string>>({});
   const [exportLoading, setExportLoading] = useState(false);
+  const [badgeCopied, setBadgeCopied] = useState<string | null>(null);
 
   const { dark } = useTheme();
   const isPaused = service?.status === "PAUSED";
@@ -488,6 +491,18 @@ export default function ServiceDetails() {
     } finally {
       setExportLoading(false);
     }
+  }
+
+  const badgeUrl = useMemo(
+    () => (service ? `${API_BASE}/api/v1/public/badge/${service.id}` : ""),
+    [service]
+  );
+
+  function copyBadge(key: string, text: string) {
+    navigator.clipboard.writeText(text).then(() => {
+      setBadgeCopied(key);
+      setTimeout(() => setBadgeCopied(null), 2000);
+    });
   }
 
   const chartData = isPaused
@@ -879,6 +894,46 @@ export default function ServiceDetails() {
               )}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* EMBED BADGE */}
+      <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+        <p className="text-md text-secondary mb-3">Embed Status Badge</p>
+        <div className="flex items-center gap-3 mb-4">
+          <img
+            src={`${badgeUrl}?_=${service.status}`}
+            alt="status badge"
+            className="h-5 flex-shrink-0"
+          />
+          <span className="text-xs text-secondary-light">
+            Auto-updates on every check · no authentication required
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {[
+            { key: "url",      label: "URL",      value: badgeUrl },
+            { key: "markdown", label: "Markdown", value: `[![Status](${badgeUrl})](${service.url})` },
+            { key: "html",     label: "HTML",     value: `<img src="${badgeUrl}" alt="${service.name} status">` },
+          ].map(({ key, label, value }) => (
+            <div key={key} className="flex items-center gap-2">
+              <span className="text-xs text-secondary-light w-16 flex-shrink-0">{label}</span>
+              <code className="flex-1 min-w-0 truncate text-xs bg-neutral-light text-secondary font-mono px-2 py-1.5 rounded-md">
+                {value}
+              </code>
+              <button
+                onClick={() => copyBadge(key, value)}
+                className={`flex-shrink-0 px-2.5 py-1 text-xs rounded-md border transition-colors ${
+                  badgeCopied === key
+                    ? "bg-success/10 border-success/30 text-success"
+                    : "bg-neutral-light border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium"
+                }`}
+              >
+                {badgeCopied === key ? "Copied!" : "Copy"}
+              </button>
+            </div>
+          ))}
         </div>
       </div>
 

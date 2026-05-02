@@ -1,27 +1,6 @@
   Correções críticas (segurança/confiabilidade)
 
-  1. Autenticação real — o login atual não valida senhas corretamente nem usa JWT; qualquer usuário passa. Implementar bcrypt + tokens com expiração.
-  2. Persistência real — o CLAUDE.md diz "in-memory", mas o código usa SQLAlchemy. Vale esclarecer e garantir que os dados sobrevivem a restarts.
-
-  ---
-  Features de alto valor
-
-  3. Centro de alertas in-app — notificações via webhook já existem, mas não há UI para ver histórico de alertas, silenciar, ou criar regras customizadas (ex: só alertar
-  após X falhas consecutivas).
-  4. Operações em lote — pausar/retomar/deletar vários serviços de uma vez na ListServices.
-  5. SLA tracking — definir metas de uptime por serviço (ex: 99.9%) e mostrar se está no prazo ou em breach, com relatórios mensais.
-  6. Audit log — registrar quem criou/editou/deletou cada serviço; essencial para ambientes com múltiplos usuários.
-
-  ---
-  Novos tipos de monitoramento
-
   7. DNS check — verificar se o registro DNS resolve para o IP esperado.
   8. Porta ICMP/ping — além do TCP já existente.
   9. Certificado SSL avançado — já existe tracking básico; adicionar alerta configurável por dias restantes.
 
-  ---
-  UX e dashboard
-
-  10. Mapa de calor de disponibilidade — grid 90 dias estilo GitHub contributions mostrando uptime histórico por serviço.
-  11. Filtros avançados no dashboard — por tag, área, status, responsável.
-  12. Modo kiosk — dashboard full-screen auto-refresh para TVs em sala de operações.

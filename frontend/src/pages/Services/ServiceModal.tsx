@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
+type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET" | "DNS";
 
 interface Service {
   id?: number;
@@ -10,6 +10,9 @@ interface Service {
   tags?: string[];
   monitor_type?: MonitorType;
   tcp_port?: number | null;
+  dns_record_type?: string;
+  dns_expected_ip?: string | null;
+  ssl_alert_threshold?: number;
   slack_webhook_url?: string | null;
   discord_webhook_url?: string | null;
 }
@@ -24,15 +27,25 @@ interface Props {
 const MONITOR_TYPES: { value: MonitorType; label: string; hint: string }[] = [
   { value: "HTTP",      label: "HTTP / HTTPS", hint: "Web endpoint or REST API" },
   { value: "TCP",       label: "TCP Port",     hint: "Open port check (DB, SMTP, etc.)" },
-  { value: "ICMP",      label: "ICMP Ping",    hint: "Network reachability" },
+  { value: "ICMP",      label: "ICMP Ping",    hint: "Ping (avg of 3 packets)" },
   { value: "WEBSOCKET", label: "WebSocket",    hint: "WS / WSS endpoint" },
+  { value: "DNS",       label: "DNS",          hint: "Resolve hostname to expected IP" },
 ];
 
+const DNS_RECORD_TYPES = ["A", "AAAA"];
+
 function urlPlaceholder(type: MonitorType) {
-  if (type === "TCP") return "192.168.1.1 or hostname";
+  if (type === "TCP")  return "192.168.1.1 or hostname";
   if (type === "ICMP") return "192.168.1.1 or hostname";
   if (type === "WEBSOCKET") return "wss://socket.example.com";
+  if (type === "DNS")  return "example.com";
   return "https://api.example.com";
+}
+
+function urlLabel(type: MonitorType) {
+  if (type === "TCP" || type === "ICMP") return "Host / IP";
+  if (type === "DNS") return "Hostname";
+  return "URL";
 }
 
 function validateUrl(url: string, type: MonitorType): string | null {
@@ -53,6 +66,9 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [tagsInput, setTagsInput] = useState("");
   const [monitorType, setMonitorType] = useState<MonitorType>("HTTP");
   const [tcpPort, setTcpPort] = useState("");
+  const [dnsRecordType, setDnsRecordType] = useState("A");
+  const [dnsExpectedIp, setDnsExpectedIp] = useState("");
+  const [sslAlertThreshold, setSslAlertThreshold] = useState("30");
   const [slackUrl, setSlackUrl] = useState("");
   const [discordUrl, setDiscordUrl] = useState("");
   const [error, setError] = useState("");
@@ -64,11 +80,16 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setTagsInput((service.tags || []).join(", "));
       setMonitorType(service.monitor_type || "HTTP");
       setTcpPort(service.tcp_port ? String(service.tcp_port) : "");
+      setDnsRecordType(service.dns_record_type || "A");
+      setDnsExpectedIp(service.dns_expected_ip || "");
+      setSslAlertThreshold(String(service.ssl_alert_threshold ?? 30));
       setSlackUrl(service.slack_webhook_url || "");
       setDiscordUrl(service.discord_webhook_url || "");
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setMonitorType("HTTP"); setTcpPort("");
+      setDnsRecordType("A"); setDnsExpectedIp("");
+      setSslAlertThreshold("30");
       setSlackUrl(""); setDiscordUrl("");
     }
     setError("");
@@ -94,6 +115,9 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       name: name.trim(), url: url.trim(), tags,
       monitor_type: monitorType,
       tcp_port: tcpPort ? Number(tcpPort) : null,
+      dns_record_type: dnsRecordType,
+      dns_expected_ip: dnsExpectedIp.trim() || null,
+      ssl_alert_threshold: Number(sslAlertThreshold) || 30,
       slack_webhook_url: slackUrl.trim() || null,
       discord_webhook_url: discordUrl.trim() || null,
     };
@@ -149,11 +173,9 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
           </div>
 
-          {/* URL / Host */}
+          {/* URL / Host / Hostname */}
           <div>
-            <label className="text-xs text-secondary-light mb-1 block">
-              {monitorType === "TCP" || monitorType === "ICMP" ? "Host / IP" : "URL"}
-            </label>
+            <label className="text-xs text-secondary-light mb-1 block">{urlLabel(monitorType)}</label>
             <input value={url} onChange={(e) => { setUrl(e.target.value); setError(""); }}
               placeholder={urlPlaceholder(monitorType)}
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
@@ -167,6 +189,53 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
                 onChange={(e) => { setTcpPort(e.target.value); setError(""); }}
                 placeholder="5432"
                 className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+            </div>
+          )}
+
+          {/* DNS fields */}
+          {monitorType === "DNS" && (
+            <>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Record type</label>
+                <div className="flex gap-1.5">
+                  {DNS_RECORD_TYPES.map((rt) => (
+                    <button
+                      key={rt} type="button"
+                      onClick={() => setDnsRecordType(rt)}
+                      className={`px-3 py-1.5 text-xs rounded-lg border font-medium transition-colors
+                        ${dnsRecordType === rt
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-neutral-medium text-secondary-light hover:bg-neutral-light"}`}
+                    >
+                      {rt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">
+                  Expected IP <span className="opacity-60">(optional — leave blank to only verify resolution)</span>
+                </label>
+                <input value={dnsExpectedIp}
+                  onChange={(e) => setDnsExpectedIp(e.target.value)}
+                  placeholder={dnsRecordType === "AAAA" ? "2606:4700:4700::1111" : "1.1.1.1"}
+                  className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+              </div>
+            </>
+          )}
+
+          {/* SSL alert threshold — only for HTTP/HTTPS */}
+          {(monitorType === "HTTP" || monitorType === "WEBSOCKET") && (
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">
+                SSL alert threshold <span className="opacity-60">(days before expiry)</span>
+              </label>
+              <input
+                type="number" min={1} max={365}
+                value={sslAlertThreshold}
+                onChange={(e) => setSslAlertThreshold(e.target.value)}
+                className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
             </div>
           )}
 

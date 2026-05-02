@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional, List, Literal
 from pydantic import BaseModel, model_validator
 
-MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET"]
+MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET", "DNS"]
 
 
 class ServiceSchema(BaseModel):
@@ -11,6 +11,9 @@ class ServiceSchema(BaseModel):
     tags: List[str] = []
     monitor_type: MonitorType = "HTTP"
     tcp_port: Optional[int] = None
+    dns_record_type: str = "A"
+    dns_expected_ip: Optional[str] = None
+    ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
 
@@ -32,6 +35,9 @@ class ServicePublicSchema(BaseModel):
     created_by: Optional[int] = None
     creator_username: Optional[str] = None
     creator_area: Optional[str] = None
+    dns_record_type: str = "A"
+    dns_expected_ip: Optional[str] = None
+    ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
 

@@ -79,6 +79,11 @@ class ServiceORM(Base):
     # per-service notification overrides
     slack_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     discord_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    # DNS check
+    dns_record_type: Mapped[str] = mapped_column(String(10), default="A")
+    dns_expected_ip: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # SSL alert threshold
+    ssl_alert_threshold: Mapped[int] = mapped_column(Integer, default=30)
 
 
 class CheckORM(Base):

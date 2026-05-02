@@ -21,7 +21,7 @@ interface Alert {
   id: number;
   service_id: number;
   service_name: string;
-  type: "DOWN" | "DEGRADED";
+  type: "DOWN" | "DEGRADED" | "SSL_EXPIRY";
   status: "ACTIVE" | "ACKNOWLEDGED" | "RESOLVED";
   created_at: string;
   acknowledged_at: string | null;
@@ -95,9 +95,11 @@ function StatusBadge({ status }: { status: Alert["status"] }) {
 }
 
 function TypeBadge({ type }: { type: Alert["type"] }) {
-  return type === "DOWN"
-    ? <span className="inline-flex items-center gap-1 text-xs text-error font-medium"><IconCircleArrowDown size={13} /> DOWN</span>
-    : <span className="inline-flex items-center gap-1 text-xs text-warning font-medium"><IconAlertTriangle size={13} /> DEGRADED</span>;
+  if (type === "DOWN")
+    return <span className="inline-flex items-center gap-1 text-xs text-error font-medium"><IconCircleArrowDown size={13} /> DOWN</span>;
+  if (type === "SSL_EXPIRY")
+    return <span className="inline-flex items-center gap-1 text-xs text-orange-500 font-medium"><IconShieldOff size={13} /> SSL EXPIRY</span>;
+  return <span className="inline-flex items-center gap-1 text-xs text-warning font-medium"><IconAlertTriangle size={13} /> DEGRADED</span>;
 }
 
 /* ================================================================

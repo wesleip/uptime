@@ -127,6 +127,9 @@ interface Service {
   monitor_type?: string | null;
   method?: string;
   created_by?: number | null;
+  dns_record_type?: string;
+  dns_expected_ip?: string | null;
+  ssl_alert_threshold?: number;
 }
 
 interface Incident {
@@ -620,6 +623,46 @@ export default function ServiceDetails() {
                 tags={form?.tags ?? []}
                 onChange={(tags) => setForm((p) => (p ? { ...p, tags } : p))}
               />
+              {form?.url?.startsWith("https://") && (
+                <div>
+                  <label className="text-xs text-secondary-light mb-1 block">
+                    SSL alert threshold (days before expiry)
+                  </label>
+                  <input
+                    type="number" min={1} max={365}
+                    value={form.ssl_alert_threshold ?? 30}
+                    onChange={(e) => setForm((p) => p ? { ...p, ssl_alert_threshold: Number(e.target.value) || 30 } : p)}
+                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                  />
+                </div>
+              )}
+              {form?.monitor_type === "DNS" && (
+                <div className="space-y-2 pt-1">
+                  <div>
+                    <label className="text-xs text-secondary-light mb-1 block">Record type</label>
+                    <div className="flex gap-1.5">
+                      {["A", "AAAA"].map((rt) => (
+                        <button
+                          key={rt} type="button"
+                          onClick={() => setForm((p) => p ? { ...p, dns_record_type: rt } : p)}
+                          className={`px-3 py-1 text-xs rounded-lg border font-medium transition-colors
+                            ${(form.dns_record_type || "A") === rt
+                              ? "border-primary bg-primary/5 text-primary"
+                              : "border-neutral-medium text-secondary-light hover:bg-neutral-light"}`}
+                        >
+                          {rt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    value={form.dns_expected_ip || ""}
+                    onChange={(e) => setForm((p) => p ? { ...p, dns_expected_ip: e.target.value || null } : p)}
+                    placeholder="Expected IP (optional)"
+                    className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -763,16 +806,27 @@ export default function ServiceDetails() {
                   {service.status.charAt(0) + service.status.slice(1).toLowerCase()}
                 </span>
               </p>
+              {service.monitor_type !== "ICMP" && service.monitor_type !== "DNS" && (
+                <p>
+                  <span className="text-secondary">Method:</span>{" "}
+                  {service.method || "GET"}
+                </p>
+              )}
               <p>
-                <span className="text-secondary">Method:</span>{" "}
-                {service.method || "GET"}
-              </p>
-              <p>
-                <span className="text-secondary">Latency:</span> {latency}
+                <span className="text-secondary">
+                  {service.monitor_type === "ICMP" ? "Avg ping (3 pkts):" : "Latency:"}
+                </span>{" "}
+                {latency}
               </p>
               <p>
                 <span className="text-secondary">Last check:</span> {lastCheck}
               </p>
+              {service.url.startsWith("https://") && service.ssl_alert_threshold !== undefined && (
+                <p>
+                  <span className="text-secondary">SSL alert at:</span>{" "}
+                  <span className="text-secondary-light">{service.ssl_alert_threshold} days before expiry</span>
+                </p>
+              )}
               {service.url.startsWith("https://") && (
                 <p>
                   <span className="text-secondary">SSL expires:</span>{" "}
@@ -808,6 +862,20 @@ export default function ServiceDetails() {
                     {domainDaysLeft > 0 ? `in ${domainDaysLeft} days` : "expired"}
                   </span>
                 </p>
+              )}
+              {service.monitor_type === "DNS" && (
+                <>
+                  <p>
+                    <span className="text-secondary">Record type:</span>{" "}
+                    {service.dns_record_type || "A"}
+                  </p>
+                  <p>
+                    <span className="text-secondary">Expected IP:</span>{" "}
+                    {service.dns_expected_ip
+                      ? <span className="font-mono text-xs">{service.dns_expected_ip}</span>
+                      : <span className="opacity-60">any (resolve only)</span>}
+                  </p>
+                </>
               )}
             </div>
           )}

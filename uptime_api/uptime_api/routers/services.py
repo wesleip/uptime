@@ -83,6 +83,9 @@ def _to_public(
         created_by=s.created_by,
         creator_username=creator_username,
         creator_area=creator_area,
+        dns_record_type=s.dns_record_type or "A",
+        dns_expected_ip=s.dns_expected_ip,
+        ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
     )
@@ -119,6 +122,9 @@ async def create_service(
         tags=service.tags,
         monitor_type=service.monitor_type,
         tcp_port=service.tcp_port,
+        dns_record_type=service.dns_record_type,
+        dns_expected_ip=service.dns_expected_ip,
+        ssl_alert_threshold=service.ssl_alert_threshold,
         slack_webhook_url=service.slack_webhook_url,
         discord_webhook_url=service.discord_webhook_url,
         created_by=current_user.id,
@@ -271,6 +277,7 @@ async def update_service(
         raise HTTPException(status_code=403, detail="Not authorized")
 
     _tracked = ["name", "url", "tags", "monitor_type", "tcp_port",
+                "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
                 "slack_webhook_url", "discord_webhook_url"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
@@ -279,6 +286,9 @@ async def update_service(
     s.tags = service_data.tags
     s.monitor_type = service_data.monitor_type
     s.tcp_port = service_data.tcp_port
+    s.dns_record_type = service_data.dns_record_type
+    s.dns_expected_ip = service_data.dns_expected_ip
+    s.ssl_alert_threshold = service_data.ssl_alert_threshold
     s.slack_webhook_url = service_data.slack_webhook_url
     s.discord_webhook_url = service_data.discord_webhook_url
 

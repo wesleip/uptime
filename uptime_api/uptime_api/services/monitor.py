@@ -57,6 +57,9 @@ class ServiceSnapshot:
     domain_last_checked: Optional[datetime]
     slack_webhook_url: Optional[str]
     discord_webhook_url: Optional[str]
+    dns_record_type: str = "A"
+    dns_expected_ip: Optional[str] = None
+    ssl_alert_threshold: int = 30
 
 
 @dataclass
@@ -189,6 +192,37 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
                 "color": int(color.lstrip("#"), 16),
                 "fields": [{"name": "Previous", "value": prev_status, "inline": True},
                            {"name": "Current", "value": new_status, "inline": True}],
+            }]
+        })
+
+
+async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_left: int):
+    emoji = "🔴" if days_left <= 0 else "🟠"
+    status_txt = "has EXPIRED" if days_left <= 0 else f"expires in {days_left} day{'s' if days_left != 1 else ''}"
+    msg = f"{emoji} SSL certificate for **{snap.url}** {status_txt}"
+
+    webhook_url = g.webhook_url
+    if webhook_url:
+        await _send_webhook(webhook_url, {
+            "service_id": snap.id, "url": snap.url,
+            "type": "SSL_EXPIRY", "days_left": days_left,
+        })
+
+    slack_url = snap.slack_webhook_url or g.slack_webhook_url
+    if slack_url:
+        await _send_webhook(slack_url, {
+            "text": f"{emoji} SSL certificate for *{snap.url}* {status_txt}",
+        })
+
+    discord_url = snap.discord_webhook_url or g.discord_webhook_url
+    if discord_url:
+        color = 0xEF4444 if days_left <= 0 else 0xF97316
+        await _send_webhook(discord_url, {
+            "embeds": [{
+                "title": f"{emoji} SSL Certificate Warning",
+                "description": msg,
+                "color": color,
+                "fields": [{"name": "Days left", "value": str(days_left), "inline": True}],
             }]
         })
 
@@ -334,29 +368,64 @@ async def _tcp_check(snap: ServiceSnapshot) -> dict:
 
 
 # =========================================================
-# ICMP PING CHECK  (raw socket — needs root in container)
+# ICMP PING CHECK
 # =========================================================
 async def _icmp_check(snap: ServiceSnapshot) -> dict:
-    host = urlparse(snap.url).hostname or snap.url
+    import platform, re, subprocess
 
-    def _ping_sync(host: str, timeout: int) -> dict:
+    host = urlparse(snap.url).hostname or snap.url
+    count = 3
+    timeout = snap.timeout
+
+    def _ping_sync() -> dict:
+        system = platform.system()
+        # -W on Linux = seconds; on macOS = milliseconds
+        w_val = str(timeout * 1000) if system == "Darwin" else str(timeout)
+        cmd = ["ping", "-c", str(count), "-W", w_val, host]
+
         try:
-            # Use system ping via subprocess as fallback (no root needed)
-            import subprocess, re
             result = subprocess.run(
-                ["ping", "-c", "1", "-W", str(timeout), host],
-                capture_output=True, text=True, timeout=timeout + 2
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout * count + 3,
             )
-            if result.returncode == 0:
-                match = re.search(r"time=(\d+\.?\d*)", result.stdout)
-                latency = float(match.group(1)) if match else 0.0
-                return {"success": True, "latency": latency}
-            return {"success": False, "error": "Host unreachable", "latency": None}
+            output = result.stdout + result.stderr
+
+            # Packet loss (e.g. "33% packet loss")
+            loss_m = re.search(r"(\d+(?:\.\d+)?)\s*%\s+packet loss", output)
+            packet_loss = float(loss_m.group(1)) if loss_m else (
+                100.0 if result.returncode != 0 else 0.0
+            )
+
+            if packet_loss == 100.0:
+                return {"success": False, "error": "100% packet loss", "latency": None}
+
+            # Average RTT from stats line:
+            # Linux:  "rtt min/avg/max/mdev = 0.4/0.5/0.6/0.1 ms"
+            # macOS:  "round-trip min/avg/max/stddev = 0.4/0.5/0.6/0.1 ms"
+            rtt_m = re.search(
+                r"(?:rtt|round-trip)\s+min/avg/max/\w+\s*=\s*[\d.]+/([\d.]+)/[\d.]",
+                output,
+            )
+            if rtt_m:
+                avg_latency = round(float(rtt_m.group(1)), 2)
+            else:
+                # Fallback: first icmp_seq time= value
+                single_m = re.search(r"time=([\d.]+)", output)
+                avg_latency = round(float(single_m.group(1)), 2) if single_m else None
+
+            return {"success": True, "latency": avg_latency}
+
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": "Ping timed out", "latency": None}
+        except FileNotFoundError:
+            return {"success": False, "error": "'ping' not found in PATH", "latency": None}
         except Exception as e:
             return {"success": False, "error": str(e), "latency": None}
 
     loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, _ping_sync, host, snap.timeout)
+    return await loop.run_in_executor(None, _ping_sync)
 
 
 # =========================================================
@@ -375,6 +444,43 @@ async def _websocket_check(snap: ServiceSnapshot) -> dict:
         return {"success": False, "error": str(e), "latency": None}
 
 
+# =========================================================
+# DNS CHECK
+# =========================================================
+async def _dns_check(snap: ServiceSnapshot) -> dict:
+    import socket as _socket
+
+    host = snap.url.strip()
+    if "://" in host:
+        host = urlparse(host).hostname or host
+
+    record_type = (snap.dns_record_type or "A").upper()
+    expected = (snap.dns_expected_ip or "").strip()
+    family = _socket.AF_INET6 if record_type == "AAAA" else _socket.AF_INET
+
+    def _resolve() -> dict:
+        start = time.perf_counter()
+        try:
+            results = _socket.getaddrinfo(host, None, family)
+            latency = round((time.perf_counter() - start) * 1000, 2)
+            resolved = [r[4][0] for r in results]
+            if expected and expected not in resolved:
+                return {
+                    "success": False,
+                    "error": f"Expected {expected}, resolved {', '.join(resolved)}",
+                    "latency": latency,
+                }
+            return {"success": True, "latency": latency}
+        except _socket.gaierror as e:
+            latency = round((time.perf_counter() - start) * 1000, 2)
+            return {"success": False, "error": str(e), "latency": latency}
+        except Exception as e:
+            return {"success": False, "error": str(e), "latency": None}
+
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _resolve)
+
+
 async def _do_check(snap: ServiceSnapshot) -> dict:
     mt = (snap.monitor_type or "HTTP").upper()
     if mt == "TCP":
@@ -383,6 +489,8 @@ async def _do_check(snap: ServiceSnapshot) -> dict:
         return await _icmp_check(snap)
     if mt == "WEBSOCKET":
         return await _websocket_check(snap)
+    if mt == "DNS":
+        return await _dns_check(snap)
     return await _http_check(snap)
 
 
@@ -463,6 +571,9 @@ async def _tick():
                 domain_last_checked=s.domain_last_checked,
                 slack_webhook_url=s.slack_webhook_url,
                 discord_webhook_url=s.discord_webhook_url,
+                dns_record_type=s.dns_record_type or "A",
+                dns_expected_ip=s.dns_expected_ip,
+                ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
             )
             for s in orm_services
         ]
@@ -527,6 +638,41 @@ async def _tick():
                 if domain_result and not isinstance(domain_result, Exception):
                     service.domain_expires_at = domain_result["expires_at"]
                     service.domain_last_checked = domain_result["checked_at"]
+
+                # SSL expiry alert
+                ssl_exp = service.ssl_expires_at
+                if ssl_exp and snap.url.startswith("https://"):
+                    exp_utc = ssl_exp if ssl_exp.tzinfo else ssl_exp.replace(tzinfo=timezone.utc)
+                    days_left = (exp_utc - now_utc).days
+                    if days_left <= snap.ssl_alert_threshold:
+                        existing_ssl_q = await session.execute(
+                            select(AlertORM).where(
+                                AlertORM.service_id == snap.id,
+                                AlertORM.type == "SSL_EXPIRY",
+                                AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                            ).limit(1)
+                        )
+                        if existing_ssl_q.scalar_one_or_none() is None:
+                            session.add(AlertORM(
+                                service_id=snap.id,
+                                type="SSL_EXPIRY",
+                                status="ACTIVE",
+                                created_at=now_utc,
+                            ))
+                            if not _is_silenced(alert_silences, snap.id, now):
+                                await _notify_ssl_expiry(snap, g, days_left)
+                    else:
+                        # Cert renewed — resolve open SSL_EXPIRY alerts
+                        ssl_alerts_q = await session.execute(
+                            select(AlertORM).where(
+                                AlertORM.service_id == snap.id,
+                                AlertORM.type == "SSL_EXPIRY",
+                                AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                            )
+                        )
+                        for alert in ssl_alerts_q.scalars():
+                            alert.status = "RESOLVED"
+                            alert.resolved_at = now_utc
 
                 session.add(CheckORM(service_id=snap.id, status=new_status,
                                      latency=service.latency, timestamp=now))

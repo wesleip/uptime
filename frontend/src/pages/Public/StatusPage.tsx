@@ -1,128 +1,388 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import api from "../../services/api";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 interface ServiceStatus {
   id: number;
   name: string;
+  url: string;
   status: string;
   latency: number | null;
   lastCheck: string | null;
   ssl_days: number | null;
   domain_days: number | null;
+  tags: string[];
+  monitor_type: string;
+  uptime_history: (number | null)[];
+  overall_uptime: number | null;
+}
+
+interface IncidentUpdate {
+  timestamp: string;
+  message: string;
+  status?: string;
+}
+
+interface Incident {
+  id: number;
+  service_id: number;
+  service_name: string;
+  title: string;
+  status: string;
+  created_at: string;
+  updates: IncidentUpdate[];
 }
 
 interface PageData {
   title: string;
   description: string;
   services: ServiceStatus[];
+  active_incidents: Incident[];
   generated_at: string;
 }
 
-const statusConfig: Record<string, { dot: string; badge: string }> = {
-  UP:          { dot: "bg-success animate-pulse", badge: "bg-success/10 text-success" },
-  DOWN:        { dot: "bg-error",                 badge: "bg-error/10 text-error" },
-  DEGRADED:    { dot: "bg-warning animate-pulse", badge: "bg-warning/10 text-warning" },
-  PAUSED:      { dot: "bg-neutral-medium",        badge: "bg-neutral-light text-secondary-light" },
-  MAINTENANCE: { dot: "bg-blue-400",              badge: "bg-blue-500/15 text-blue-500" },
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const s = Math.floor(diff / 1000);
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+function barColor(uptime: number | null): string {
+  if (uptime === null) return "bg-neutral-medium/40";
+  if (uptime >= 99) return "bg-success";
+  if (uptime >= 95) return "bg-success/60";
+  if (uptime >= 80) return "bg-warning";
+  return "bg-error";
+}
+
+// ── Status metadata ───────────────────────────────────────────────────────────
+
+const STATUS_META: Record<string, { label: string; dot: string; badge: string }> = {
+  UP:          { label: "Operational",  dot: "bg-success animate-pulse", badge: "bg-success/10 text-success" },
+  DOWN:        { label: "Outage",       dot: "bg-error",                 badge: "bg-error/10 text-error" },
+  DEGRADED:    { label: "Degraded",     dot: "bg-warning animate-pulse", badge: "bg-warning/10 text-warning" },
+  PAUSED:      { label: "Paused",       dot: "bg-neutral-medium",        badge: "bg-neutral-light text-secondary-light" },
+  MAINTENANCE: { label: "Maintenance",  dot: "bg-blue-400",              badge: "bg-blue-500/15 text-blue-500" },
 };
+
+// ── UptimeBars ────────────────────────────────────────────────────────────────
+
+function UptimeBars({ history }: { history: (number | null)[] }) {
+  const [tooltip, setTooltip] = useState<{ idx: number; x: number; y: number } | null>(null);
+
+  const dates = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 90 }, (_, i) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (89 - i));
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    });
+  }, []);
+
+  return (
+    <div className="relative">
+      <div className="flex gap-px">
+        {history.map((v, i) => (
+          <div
+            key={i}
+            className={`flex-1 h-5 rounded-[2px] cursor-default transition-opacity hover:opacity-60 ${barColor(v)}`}
+            onMouseEnter={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setTooltip({ idx: i, x: rect.left + rect.width / 2, y: rect.top });
+            }}
+            onMouseLeave={() => setTooltip(null)}
+          />
+        ))}
+      </div>
+
+      {tooltip !== null && (
+        <div
+          className="fixed z-50 pointer-events-none -translate-x-1/2"
+          style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}
+        >
+          <div className="px-2.5 py-1.5 bg-surface border border-neutral-medium rounded-lg text-xs shadow-lg">
+            <p className="font-medium text-secondary">{dates[tooltip.idx]}</p>
+            <p className="text-secondary-light">
+              {history[tooltip.idx] !== null
+                ? `${history[tooltip.idx]}% uptime`
+                : "No data"}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── IncidentCard ──────────────────────────────────────────────────────────────
+
+const INCIDENT_STATUS_BADGE: Record<string, string> = {
+  INVESTIGATING: "bg-error/10 text-error",
+  IDENTIFIED:    "bg-warning/10 text-warning",
+  MONITORING:    "bg-blue-500/10 text-blue-500",
+  RESOLVED:      "bg-success/10 text-success",
+};
+
+function IncidentCard({ incident }: { incident: Incident }) {
+  const [expanded, setExpanded] = useState(false);
+  const badgeCls = INCIDENT_STATUS_BADGE[incident.status] ?? "bg-neutral-light text-secondary-light";
+
+  return (
+    <div className="bg-error/5 border border-error/20 rounded-xl p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase tracking-wide ${badgeCls}`}>
+              {incident.status}
+            </span>
+            <span className="text-xs text-secondary-light">{incident.service_name}</span>
+          </div>
+          <p className="text-sm font-medium text-secondary">{incident.title}</p>
+          <p className="text-xs text-secondary-light mt-0.5">{timeAgo(incident.created_at)}</p>
+        </div>
+        {incident.updates.length > 0 && (
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            className="flex-shrink-0 text-xs text-secondary-light hover:text-secondary transition-colors"
+          >
+            {expanded ? "Hide" : `${incident.updates.length} update${incident.updates.length !== 1 ? "s" : ""}`}
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="mt-3 pt-3 border-t border-error/15 space-y-3">
+          {[...incident.updates].reverse().map((u, i) => (
+            <div key={i}>
+              <p className="text-[10px] text-secondary-light">
+                {new Date(u.timestamp).toUTCString()}
+              </p>
+              <p className="text-xs text-secondary mt-0.5">{u.message}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── ServiceRow ────────────────────────────────────────────────────────────────
+
+function ServiceRow({ svc }: { svc: ServiceStatus }) {
+  const meta = STATUS_META[svc.status] ?? STATUS_META.PAUSED;
+
+  return (
+    <div className="px-5 py-4 border-b border-neutral-medium last:border-b-0">
+      {/* Name + status */}
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${meta.dot}`} />
+          <p className="text-sm font-medium text-secondary truncate">{svc.name}</p>
+          {svc.ssl_days !== null && svc.ssl_days <= 30 && (
+            <span className={`flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded font-medium ${
+              svc.ssl_days <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning"
+            }`}>
+              SSL {svc.ssl_days}d
+            </span>
+          )}
+          {svc.domain_days !== null && svc.domain_days <= 30 && (
+            <span className={`flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded font-medium ${
+              svc.domain_days <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning"
+            }`}>
+              Domain {svc.domain_days}d
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {svc.latency !== null && (
+            <span className="text-xs text-secondary-light tabular-nums">{Math.round(svc.latency)}ms</span>
+          )}
+          <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}>
+            {meta.label}
+          </span>
+        </div>
+      </div>
+
+      {/* 90-day uptime bars */}
+      <UptimeBars history={svc.uptime_history} />
+
+      {/* Stats row */}
+      <div className="flex items-center justify-between mt-1.5">
+        <span className="text-[10px] text-secondary-light">90 days ago</span>
+        <span className="text-[10px] text-secondary-light">
+          {svc.overall_uptime !== null
+            ? `${svc.overall_uptime}% uptime`
+            : "No data"}
+          {svc.lastCheck ? ` · ${timeAgo(svc.lastCheck)}` : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ── StatusBanner ──────────────────────────────────────────────────────────────
+
+function systemSummary(services: ServiceStatus[]) {
+  if (!services.length) return null;
+  const anyDown = services.some((s) => s.status === "DOWN");
+  const anyDegraded = services.some((s) => s.status === "DEGRADED");
+  if (anyDown)
+    return { label: "Partial Outage", cls: "bg-error/10 text-error border-error/20", dot: "bg-error" };
+  if (anyDegraded)
+    return { label: "Degraded Performance", cls: "bg-warning/10 text-warning border-warning/20", dot: "bg-warning" };
+  return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse" };
+}
+
+// ── UptimeLegend ──────────────────────────────────────────────────────────────
+
+function UptimeLegend() {
+  return (
+    <div className="flex items-center gap-3 flex-wrap">
+      {[
+        { color: "bg-success",    label: "100%" },
+        { color: "bg-success/60", label: "≥ 95%" },
+        { color: "bg-warning",    label: "≥ 80%" },
+        { color: "bg-error",      label: "< 80%" },
+        { color: "bg-neutral-medium/40", label: "No data" },
+      ].map(({ color, label }) => (
+        <div key={label} className="flex items-center gap-1">
+          <span className={`w-3 h-3 rounded-[2px] ${color}`} />
+          <span className="text-[10px] text-secondary-light">{label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function StatusPage() {
   const { slug } = useParams<{ slug: string }>();
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState(false);
+  const [, setTick] = useState(0);
 
   useEffect(() => {
-    api.get(`/api/v1/public/status/${slug}`)
-      .then((r) => setData(r.data))
-      .catch(() => setError(true));
-
-    const id = setInterval(() =>
-      api.get(`/api/v1/public/status/${slug}`).then((r) => setData(r.data)).catch(() => {}),
-      30000
-    );
-    return () => clearInterval(id);
+    const fetchData = () => {
+      api
+        .get(`/api/v1/public/status/${slug}`)
+        .then((r) => setData(r.data))
+        .catch(() => setError(true));
+    };
+    fetchData();
+    const refreshId = setInterval(fetchData, 30_000);
+    const tickId = setInterval(() => setTick((n) => n + 1), 15_000);
+    return () => {
+      clearInterval(refreshId);
+      clearInterval(tickId);
+    };
   }, [slug]);
 
-  if (error) return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <p className="text-secondary-light">Status page not found.</p>
-    </div>
-  );
+  // Group services by first tag (ungrouped → key "")
+  const groups = useMemo(() => {
+    if (!data) return [];
+    const map = new Map<string, ServiceStatus[]>();
+    for (const svc of data.services) {
+      const key = svc.tags[0] ?? "";
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(svc);
+    }
+    // Put tagged groups first, untagged last
+    const tagged = Array.from(map.entries()).filter(([k]) => k !== "");
+    const untagged = map.get("") ?? [];
+    const result = tagged.map(([tag, svcs]) => ({ tag, services: svcs }));
+    if (untagged.length) result.push({ tag: "", services: untagged });
+    return result;
+  }, [data]);
 
-  if (!data) return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <p className="text-secondary-light text-sm">Loading...</p>
-    </div>
-  );
+  const summary = useMemo(() => (data ? systemSummary(data.services) : null), [data]);
 
-  const allUp = data.services.every((s) => s.status === "UP");
-  const anyDown = data.services.some((s) => s.status === "DOWN");
+  if (error)
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <p className="text-secondary-light text-sm">Status page not found.</p>
+      </div>
+    );
+
+  if (!data)
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <p className="text-secondary-light text-sm">Loading…</p>
+      </div>
+    );
+
+  const hasMultipleGroups = groups.length > 1 || (groups.length === 1 && groups[0].tag !== "");
 
   return (
     <div className="min-h-screen bg-background px-4 py-12">
       <div className="max-w-2xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="text-center space-y-2">
+
+        {/* ── Header ─────────────────────────────────────────────── */}
+        <div className="text-center space-y-3">
           <h1 className="text-2xl font-bold text-secondary">{data.title}</h1>
           {data.description && (
             <p className="text-secondary-light text-sm">{data.description}</p>
           )}
-          <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium mt-4 ${
-            anyDown ? "bg-error/10 text-error" : allUp ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
-          }`}>
-            <span className={`w-2 h-2 rounded-full ${anyDown ? "bg-error" : allUp ? "bg-success animate-pulse" : "bg-warning"}`} />
-            {anyDown ? "Partial outage" : allUp ? "All systems operational" : "Degraded performance"}
-          </div>
-        </div>
-
-        {/* Services */}
-        <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
-          {data.services.map((svc, i) => {
-            const cfg = statusConfig[svc.status] ?? statusConfig.PAUSED;
-            return (
-              <div key={svc.id} className={`flex items-center justify-between px-5 py-4 ${
-                i !== data.services.length - 1 ? "border-b border-neutral-medium" : ""
-              }`}>
-                <div className="flex items-center gap-3">
-                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${cfg.dot}`} />
-                  <div>
-                    <p className="text-sm font-medium text-secondary">{svc.name}</p>
-                    <div className="flex gap-2 mt-0.5 flex-wrap">
-                      {svc.ssl_days !== null && svc.ssl_days <= 30 && (
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                          svc.ssl_days <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning"
-                        }`}>SSL {svc.ssl_days}d</span>
-                      )}
-                      {svc.domain_days !== null && svc.domain_days <= 30 && (
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                          svc.domain_days <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning"
-                        }`}>Domain {svc.domain_days}d</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {svc.latency !== null && (
-                    <span className="text-xs text-secondary-light tabular-nums">{svc.latency}ms</span>
-                  )}
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${cfg.badge}`}>
-                    {svc.status}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-          {data.services.length === 0 && (
-            <div className="px-5 py-8 text-center text-secondary-light text-sm">
-              No services configured.
+          {summary && (
+            <div
+              className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full text-sm font-medium border ${summary.cls}`}
+            >
+              <span className={`w-2 h-2 rounded-full ${summary.dot}`} />
+              {summary.label}
             </div>
           )}
         </div>
 
-        <p className="text-center text-xs text-secondary-light">
-          Last updated {new Date(data.generated_at).toLocaleTimeString()}
-        </p>
+        {/* ── Active incidents ────────────────────────────────────── */}
+        {data.active_incidents.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
+              Active Incidents
+            </h2>
+            {data.active_incidents.map((inc) => (
+              <IncidentCard key={inc.id} incident={inc} />
+            ))}
+          </div>
+        )}
+
+        {/* ── Service groups ──────────────────────────────────────── */}
+        {groups.map(({ tag, services }) => (
+          <div key={tag}>
+            {hasMultipleGroups && tag && (
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light mb-2 px-0.5">
+                {tag}
+              </h2>
+            )}
+            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+              {services.map((svc) => (
+                <ServiceRow key={svc.id} svc={svc} />
+              ))}
+            </div>
+          </div>
+        ))}
+
+        {data.services.length === 0 && (
+          <div className="bg-surface border border-neutral-medium rounded-xl px-5 py-10 text-center text-secondary-light text-sm">
+            No services configured.
+          </div>
+        )}
+
+        {/* ── Legend + footer ─────────────────────────────────────── */}
+        <div className="flex flex-col items-center gap-2">
+          <UptimeLegend />
+          <p className="text-xs text-secondary-light">
+            Updated {timeAgo(data.generated_at)} · auto-refreshes every 30s
+          </p>
+        </div>
       </div>
     </div>
   );

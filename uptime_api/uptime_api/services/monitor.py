@@ -499,6 +499,7 @@ async def _do_check(snap: ServiceSnapshot) -> dict:
 # =========================================================
 async def _tick():
     now = datetime.now(BR_TZ)
+    now_utc = datetime.now(timezone.utc)
 
     async with AsyncSessionLocal() as session:
         svc_result = await session.execute(select(ServiceORM))
@@ -676,8 +677,6 @@ async def _tick():
 
                 session.add(CheckORM(service_id=snap.id, status=new_status,
                                      latency=service.latency, timestamp=now))
-
-                now_utc = datetime.now(timezone.utc)
 
                 if prev_status != new_status:
                     session.add(EventORM(service_id=snap.id, type=new_status,

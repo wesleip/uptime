@@ -1,6 +1,0 @@
-  Correções críticas (segurança/confiabilidade)
-
-  7. DNS check — verificar se o registro DNS resolve para o IP esperado.
-  8. Porta ICMP/ping — além do TCP já existente.
-  9. Certificado SSL avançado — já existe tracking básico; adicionar alerta configurável por dias restantes.
-

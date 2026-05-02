@@ -12,6 +12,8 @@ import {
   Stop,
 } from "../../components/icons/StatusIcons";
 import api from "../../services/api";
+import { useFavorites } from "../../hooks/useFavorites";
+import { IconStar, IconStarFilled } from "@tabler/icons-react";
 
 const API_BASE = (api.defaults.baseURL ?? "http://localhost:8000").replace(/\/$/, "");
 import { useTheme } from "../../contexts/ThemeContext";
@@ -258,6 +260,8 @@ export default function ServiceDetails() {
 
   const { dark } = useTheme();
   const isPaused = service?.status === "PAUSED";
+  const { favorites, toggle: toggleFavorite } = useFavorites();
+  const isFavorite = service ? favorites.has(service.id) : false;
 
   useEffect(() => {
     isEditingRef.current = isEditing;
@@ -683,6 +687,18 @@ export default function ServiceDetails() {
         </div>
 
         <div className="flex gap-2 ml-4 flex-wrap justify-end">
+          <button
+            onClick={() => service && toggleFavorite(service.id)}
+            className={`p-2 rounded-lg border transition-colors ${
+              isFavorite
+                ? "bg-warning/10 border-warning/30 text-warning hover:bg-warning/20"
+                : "bg-neutral-light border-neutral-medium text-secondary-light hover:text-warning hover:border-warning/40"
+            }`}
+            aria-label={isFavorite ? "Unpin service" : "Pin service"}
+          >
+            {isFavorite ? <IconStarFilled size={16} /> : <IconStar size={16} />}
+          </button>
+
           <div className="relative group">
             <button
               disabled={exportLoading}

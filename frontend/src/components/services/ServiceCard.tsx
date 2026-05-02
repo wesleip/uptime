@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconStar, IconStarFilled } from "@tabler/icons-react";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
 type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
@@ -67,10 +67,14 @@ export default function ServiceCard({
   service,
   selected = false,
   onToggleSelect,
+  isFavorite = false,
+  onToggleFavorite,
 }: {
   service: Service;
   selected?: boolean;
   onToggleSelect?: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const navigate = useNavigate();
   const cfg = statusConfig[service.status] ?? statusConfig.PAUSED;
@@ -100,6 +104,19 @@ export default function ServiceCard({
         )}
         <h2 className="font-semibold text-sm text-secondary truncate flex-1">{service.name}</h2>
         <span className={`w-2.5 h-2.5 flex-shrink-0 rounded-full ${cfg.dot}`} />
+        {onToggleFavorite && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
+            className={`flex-shrink-0 transition-colors ${
+              isFavorite
+                ? "text-warning"
+                : "text-secondary-light/30 hover:text-warning/70"
+            }`}
+            aria-label={isFavorite ? "Unpin service" : "Pin service"}
+          >
+            {isFavorite ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 mb-3 flex-wrap">

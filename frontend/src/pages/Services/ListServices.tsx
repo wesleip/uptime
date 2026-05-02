@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   IconLayoutGrid,
@@ -10,7 +10,10 @@ import {
   IconX,
   IconCheck,
   IconMinus,
+  IconStar,
+  IconStarFilled,
 } from "@tabler/icons-react";
+import { useFavorites } from "../../hooks/useFavorites";
 import toast from "react-hot-toast";
 import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
@@ -114,15 +117,24 @@ export default function ListServices() {
     return () => { stopPolling(); document.removeEventListener("visibilitychange", onVisibility); };
   }, [fetchServices]);
 
+  const { favorites, toggle: toggleFavorite } = useFavorites();
+
   const allTags = Array.from(new Set(services.flatMap((s) => s.tags ?? [])));
 
-  const filtered = services
-    .filter((s) => !activeTag || s.tags?.includes(activeTag))
-    .filter((s) =>
-      !search ||
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.url.toLowerCase().includes(search.toLowerCase())
-    );
+  const filtered = useMemo(() => {
+    const f = services
+      .filter((s) => !activeTag || s.tags?.includes(activeTag))
+      .filter((s) =>
+        !search ||
+        s.name.toLowerCase().includes(search.toLowerCase()) ||
+        s.url.toLowerCase().includes(search.toLowerCase())
+      );
+    return [...f].sort((a, b) => {
+      const af = favorites.has(a.id) ? 0 : 1;
+      const bf = favorites.has(b.id) ? 0 : 1;
+      return af - bf;
+    });
+  }, [services, activeTag, search, favorites]);
 
   const totalPages  = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -366,6 +378,8 @@ export default function ListServices() {
               service={service}
               selected={selected.has(service.id)}
               onToggleSelect={() => toggleSelect(service.id)}
+              isFavorite={favorites.has(service.id)}
+              onToggleFavorite={() => toggleFavorite(service.id)}
             />
           ))}
         </div>
@@ -377,6 +391,8 @@ export default function ListServices() {
           allPageSelected={allPageSelected}
           somePageSelected={somePageSelected}
           onToggleAll={togglePageSelection}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
         />
       )}
 
@@ -430,6 +446,8 @@ function ServiceList({
   allPageSelected,
   somePageSelected,
   onToggleAll,
+  favorites = new Set<number>(),
+  onToggleFavorite,
 }: {
   services: Service[];
   selected: Set<number>;
@@ -437,18 +455,21 @@ function ServiceList({
   allPageSelected: boolean;
   somePageSelected: boolean;
   onToggleAll: () => void;
+  favorites?: Set<number>;
+  onToggleFavorite?: (id: number) => void;
 }) {
   const navigate = useNavigate();
 
   return (
     <div className="rounded-xl border border-neutral-medium overflow-hidden">
       {/* header */}
-      <div className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-2 bg-neutral-light border-b border-neutral-medium">
+      <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-2 bg-neutral-light border-b border-neutral-medium">
         <Checkbox
           checked={allPageSelected}
           indeterminate={somePageSelected}
           onChange={onToggleAll}
         />
+        <span className="w-4" />
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide">Service</span>
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide w-20 text-right">Latency</span>
         <span className="text-xs font-medium text-secondary-light uppercase tracking-wide w-24 text-right">Last check</span>
@@ -468,12 +489,13 @@ function ServiceList({
         const showSsl  = sslDays !== null && sslDays <= 30;
         const sslColor = sslDays !== null && sslDays <= 7 ? "bg-error/15 text-error" : "bg-warning/15 text-warning";
         const isSelected = selected.has(service.id);
+        const isFav = favorites.has(service.id);
 
         return (
           <div
             key={service.id}
             onClick={() => navigate(`/service-details/${service.id}`)}
-            className={`grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-3 cursor-pointer transition-colors
+            className={`grid grid-cols-[auto_auto_1fr_auto_auto_auto] items-center gap-4 px-4 py-3 cursor-pointer transition-colors
               ${isSelected ? "bg-primary/5" : "hover:bg-surface-hover"}
               ${i !== services.length - 1 ? "border-b border-neutral-medium" : ""}`}
           >
@@ -483,6 +505,13 @@ function ServiceList({
                 onChange={() => onToggleSelect(service.id)}
               />
             </div>
+            <button
+              onClick={(e) => { e.stopPropagation(); onToggleFavorite?.(service.id); }}
+              className={`flex-shrink-0 transition-colors ${isFav ? "text-warning" : "text-secondary-light/30 hover:text-warning/70"}`}
+              aria-label={isFav ? "Unpin" : "Pin"}
+            >
+              {isFav ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+            </button>
 
             <div className="flex items-center gap-3 min-w-0">
               <span className={`w-2 h-2 flex-shrink-0 rounded-full ${cfg.dot}`} />

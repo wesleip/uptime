@@ -193,7 +193,7 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
             .where(IncidentORM.resolved_at.isnot(None))
             .where(IncidentORM.resolved_at >= since)
             .order_by(IncidentORM.resolved_at.desc())
-            .limit(20)
+            .limit(100)
         )
         for inc in past_q.scalars().all():
             resolved = inc.resolved_at
@@ -219,6 +219,9 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
 
     # Scheduled maintenance (windows that haven't ended yet)
     scheduled_maintenance: list[dict] = []
+    past_maintenance: list[dict] = []
+    since_14 = now_utc - timedelta(days=14)
+
     if service_ids:
         maint_q = await db.execute(
             select(MaintenanceWindowORM)
@@ -233,10 +236,33 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
                 "id":           w.id,
                 "service_id":   w.service_id,
                 "service_name": svc_name_map.get(w.service_id, "Unknown"),
+                "title":        w.title or "Scheduled Maintenance",
                 "start_at":     start.isoformat(),
                 "end_at":       end.isoformat(),
                 "reason":       w.reason or "",
                 "active":       start <= now_utc <= end,
+            })
+
+        past_maint_q = await db.execute(
+            select(MaintenanceWindowORM)
+            .where(MaintenanceWindowORM.service_id.in_(service_ids))
+            .where(MaintenanceWindowORM.end_at <= now_utc)
+            .where(MaintenanceWindowORM.end_at >= since_14)
+            .order_by(MaintenanceWindowORM.end_at.desc())
+        )
+        for w in past_maint_q.scalars().all():
+            start = w.start_at if w.start_at.tzinfo else w.start_at.replace(tzinfo=timezone.utc)
+            end   = w.end_at   if w.end_at.tzinfo   else w.end_at.replace(tzinfo=timezone.utc)
+            duration_min = int((end - start).total_seconds() / 60)
+            past_maintenance.append({
+                "id":           w.id,
+                "service_id":   w.service_id,
+                "service_name": svc_name_map.get(w.service_id, "Unknown"),
+                "title":        w.title or "Scheduled Maintenance",
+                "start_at":     start.isoformat(),
+                "end_at":       end.isoformat(),
+                "reason":       w.reason or "",
+                "duration_min": duration_min,
             })
 
     return {
@@ -246,5 +272,6 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
         "active_incidents":      active_incidents,
         "past_incidents":        past_incidents,
         "scheduled_maintenance": scheduled_maintenance,
+        "past_maintenance":      past_maintenance,
         "generated_at":          now_utc.isoformat(),
     }

@@ -68,6 +68,7 @@ class ServiceConfigSchema(BaseModel):
 
 
 class MaintenanceWindowCreate(BaseModel):
+    title: str = "Scheduled Maintenance"
     start_at: datetime
     end_at: datetime
     reason: str = ""
@@ -82,6 +83,7 @@ class MaintenanceWindowCreate(BaseModel):
 class MaintenanceWindowPublic(BaseModel):
     id: int
     service_id: int
+    title: str
     start_at: datetime
     end_at: datetime
     reason: str

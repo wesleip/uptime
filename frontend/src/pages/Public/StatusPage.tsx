@@ -50,10 +50,22 @@ interface ScheduledMaintenance {
   id: number;
   service_id: number;
   service_name: string;
+  title: string;
   start_at: string;
   end_at: string;
   reason: string;
   active: boolean;
+}
+
+interface PastMaintenance {
+  id: number;
+  service_id: number;
+  service_name: string;
+  title: string;
+  start_at: string;
+  end_at: string;
+  reason: string;
+  duration_min: number;
 }
 
 interface PageData {
@@ -63,6 +75,7 @@ interface PageData {
   active_incidents: Incident[];
   past_incidents: PastIncident[];
   scheduled_maintenance: ScheduledMaintenance[];
+  past_maintenance: PastMaintenance[];
   generated_at: string;
 }
 
@@ -281,17 +294,17 @@ function systemSummary(services: ServiceStatus[]) {
 
 // ── PastIncidentRow ───────────────────────────────────────────────────────────
 
-function PastIncidentRow({ incident, isLast }: { incident: PastIncident; isLast: boolean }) {
+function PastIncidentRow({ incident }: { incident: PastIncident }) {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className={!isLast ? "border-b border-neutral-medium" : ""}>
+    <div className="border-b border-neutral-medium last:border-b-0">
       <div
-        className="px-5 py-4 flex items-start justify-between gap-3 cursor-pointer hover:bg-neutral-light/50 transition-colors"
+        className="px-4 py-3 flex items-start justify-between gap-3 cursor-pointer hover:bg-neutral-light/40 transition-colors"
         onClick={() => incident.updates.length > 0 && setExpanded((v) => !v)}
       >
-        <div className="flex items-start gap-3 min-w-0 flex-1">
-          <span className="mt-1 w-2 h-2 rounded-full bg-success flex-shrink-0" />
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-success flex-shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-medium text-secondary truncate">{incident.title}</p>
             <div className="flex items-center gap-2 flex-wrap mt-0.5">
@@ -301,12 +314,17 @@ function PastIncidentRow({ incident, isLast }: { incident: PastIncident; isLast:
                   · lasted {fmtDuration(incident.duration_min)}
                 </span>
               )}
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-success/10 text-success">
+                RESOLVED
+              </span>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <span className="text-xs text-secondary-light whitespace-nowrap">
-            {fmtDateTime(incident.resolved_at)}
+            {new Date(incident.resolved_at).toLocaleTimeString("en-US", {
+              hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+            })}
           </span>
           {incident.updates.length > 0 && (
             <span className="text-secondary-light text-xs">{expanded ? "▲" : "▼"}</span>
@@ -315,7 +333,7 @@ function PastIncidentRow({ incident, isLast }: { incident: PastIncident; isLast:
       </div>
 
       {expanded && incident.updates.length > 0 && (
-        <div className="px-5 pb-4 pt-0 border-t border-neutral-medium space-y-2 bg-neutral-light/30">
+        <div className="px-4 pb-3 pt-0 border-t border-neutral-medium space-y-2 bg-neutral-light/30">
           {[...incident.updates].reverse().map((u, i) => (
             <div key={i} className="text-xs pt-2">
               <p className="text-secondary-light">{fmtDateTime(u.timestamp)}</p>
@@ -324,6 +342,88 @@ function PastIncidentRow({ incident, isLast }: { incident: PastIncident; isLast:
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── IncidentHistorySection ────────────────────────────────────────────────────
+
+const HISTORY_DAYS = 14;
+
+function formatDayLabel(dateStr: string): string {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
+  const today = new Date();
+  const todayStr = today.toISOString().split("T")[0];
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const yesterdayStr = yesterday.toISOString().split("T")[0];
+
+  if (dateStr === todayStr) return "Today";
+  if (dateStr === yesterdayStr) return "Yesterday";
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
+function IncidentHistorySection({ incidents }: { incidents: PastIncident[] }) {
+  const days = useMemo(() => {
+    const byDate = new Map<string, PastIncident[]>();
+    for (const inc of incidents) {
+      const date = inc.resolved_at.split("T")[0];
+      if (!byDate.has(date)) byDate.set(date, []);
+      byDate.get(date)!.push(inc);
+    }
+
+    const result: { dateStr: string; label: string; incidents: PastIncident[] }[] = [];
+    const now = new Date();
+    for (let i = 0; i < HISTORY_DAYS; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      result.push({
+        dateStr,
+        label: formatDayLabel(dateStr),
+        incidents: byDate.get(dateStr) ?? [],
+      });
+    }
+
+    // Append older incidents not in the 14-day window
+    const coveredDates = new Set(result.map((r) => r.dateStr));
+    const older: PastIncident[] = incidents.filter(
+      (inc) => !coveredDates.has(inc.resolved_at.split("T")[0])
+    );
+    if (older.length > 0) {
+      const olderByDate = new Map<string, PastIncident[]>();
+      for (const inc of older) {
+        const date = inc.resolved_at.split("T")[0];
+        if (!olderByDate.has(date)) olderByDate.set(date, []);
+        olderByDate.get(date)!.push(inc);
+      }
+      Array.from(olderByDate.entries())
+        .sort(([a], [b]) => b.localeCompare(a))
+        .forEach(([dateStr, incs]) => {
+          result.push({ dateStr, label: formatDayLabel(dateStr), incidents: incs });
+        });
+    }
+
+    return result;
+  }, [incidents]);
+
+  return (
+    <div className="space-y-4">
+      {days.map(({ dateStr, label, incidents: dayIncs }) => (
+        <div key={dateStr}>
+          <p className="text-xs font-semibold text-secondary-light mb-1.5 px-0.5">{label}</p>
+          {dayIncs.length === 0 ? (
+            <p className="text-xs text-secondary-light/60 px-1">No incidents reported.</p>
+          ) : (
+            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+              {dayIncs.map((inc) => (
+                <PastIncidentRow key={inc.id} incident={inc} />
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -343,6 +443,78 @@ function UptimeLegend() {
         <div key={label} className="flex items-center gap-1">
           <span className={`w-3 h-3 rounded-[2px] ${color}`} />
           <span className="text-[10px] text-secondary-light">{label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── PastMaintenanceSection ────────────────────────────────────────────────────
+
+function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
+  const days = useMemo(() => {
+    const byDate = new Map<string, PastMaintenance[]>();
+    for (const w of items) {
+      const date = w.end_at.split("T")[0];
+      if (!byDate.has(date)) byDate.set(date, []);
+      byDate.get(date)!.push(w);
+    }
+
+    const result: { dateStr: string; label: string; items: PastMaintenance[] }[] = [];
+    const now = new Date();
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      result.push({
+        dateStr,
+        label: formatDayLabel(dateStr),
+        items: byDate.get(dateStr) ?? [],
+      });
+    }
+    return result;
+  }, [items]);
+
+  return (
+    <div className="space-y-4">
+      {days.map(({ dateStr, label, items: dayItems }) => (
+        <div key={dateStr}>
+          <p className="text-xs font-semibold text-secondary-light mb-1.5 px-0.5">{label}</p>
+          {dayItems.length === 0 ? (
+            <p className="text-xs text-secondary-light/60 px-1">No maintenance.</p>
+          ) : (
+            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+              {dayItems.map((w) => (
+                <div key={w.id} className="px-4 py-3 border-b border-neutral-medium last:border-b-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-400/60 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-secondary truncate">{w.title}</p>
+                        <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                          <span className="text-xs text-secondary-light">{w.service_name}</span>
+                          <span className="text-xs text-secondary-light">
+                            · lasted {fmtDuration(w.duration_min)}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-500/10 text-blue-400">
+                            COMPLETED
+                          </span>
+                        </div>
+                        {w.reason && (
+                          <p className="text-xs text-secondary-light/70 mt-1">{w.reason}</p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-xs text-secondary-light whitespace-nowrap flex-shrink-0">
+                      {new Date(w.end_at).toLocaleTimeString("en-US", {
+                        hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+                      })}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -439,31 +611,35 @@ export default function StatusPage() {
             <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
               Scheduled Maintenance
             </h2>
-            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+            <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl overflow-hidden">
               {data.scheduled_maintenance.map((w, i) => (
                 <div
                   key={w.id}
                   className={`px-5 py-4 flex items-start gap-3 ${
-                    i !== data.scheduled_maintenance.length - 1 ? "border-b border-neutral-medium" : ""
+                    i !== data.scheduled_maintenance.length - 1 ? "border-b border-blue-500/10" : ""
                   }`}
                 >
-                  <span className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
-                    w.active ? "bg-blue-400 animate-pulse" : "bg-neutral-medium"
+                  <span className={`mt-1 w-2 h-2 rounded-full flex-shrink-0 ${
+                    w.active ? "bg-blue-400 animate-pulse" : "bg-blue-400/50"
                   }`} />
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-secondary">{w.service_name}</span>
-                      {w.active && (
+                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                      <p className="text-sm font-semibold text-secondary">{w.title}</p>
+                      {w.active ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-500/15 text-blue-500">
                           IN PROGRESS
                         </span>
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-500/10 text-blue-400">
+                          UPCOMING
+                        </span>
                       )}
                     </div>
-                    <p className="text-xs text-secondary-light mt-0.5">
-                      {fmtDateTime(w.start_at)} → {fmtDateTime(w.end_at)}
+                    <p className="text-xs text-secondary-light">
+                      {w.service_name} · {fmtDateTime(w.start_at)} → {fmtDateTime(w.end_at)}
                     </p>
                     {w.reason && (
-                      <p className="text-xs text-secondary mt-1">{w.reason}</p>
+                      <p className="text-xs text-secondary mt-1.5">{w.reason}</p>
                     )}
                   </div>
                 </div>
@@ -507,20 +683,20 @@ export default function StatusPage() {
         )}
 
         {/* ── Incident history ────────────────────────────────────── */}
-        {data.past_incidents.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
+            Incident History
+          </h2>
+          <IncidentHistorySection incidents={data.past_incidents} />
+        </div>
+
+        {/* ── Maintenance history ─────────────────────────────────── */}
+        {data.past_maintenance.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light px-0.5">
-              Incident History
+              Maintenance History
             </h2>
-            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
-              {data.past_incidents.map((inc, i) => (
-                <PastIncidentRow
-                  key={inc.id}
-                  incident={inc}
-                  isLast={i === data.past_incidents.length - 1}
-                />
-              ))}
-            </div>
+            <PastMaintenanceSection items={data.past_maintenance} />
           </div>
         )}
 

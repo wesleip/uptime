@@ -123,6 +123,7 @@ class MaintenanceWindowORM(Base):
     service_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("services.id", ondelete="CASCADE")
     )
+    title: Mapped[str] = mapped_column(String(255), default="Scheduled Maintenance")
     start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reason: Mapped[str] = mapped_column(Text, default="")

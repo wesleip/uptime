@@ -194,6 +194,7 @@ interface ConfigForm {
 interface MaintenanceWindow {
   id: number;
   service_id: number;
+  title: string;
   start_at: string;
   end_at: string;
   reason: string;
@@ -246,7 +247,7 @@ export default function ServiceDetails() {
 
   const [maintenance, setMaintenance] = useState<MaintenanceWindow[]>([]);
   const [showMaintForm, setShowMaintForm] = useState(false);
-  const [maintForm, setMaintForm] = useState({ start_at: "", end_at: "", reason: "" });
+  const [maintForm, setMaintForm] = useState({ title: "", start_at: "", end_at: "", reason: "" });
   const [maintSaving, setMaintSaving] = useState(false);
 
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -440,7 +441,7 @@ export default function ServiceDetails() {
       const r = await api.get(`/api/v1/services/${id}/maintenance`);
       setMaintenance(r.data.windows || []);
       setShowMaintForm(false);
-      setMaintForm({ start_at: "", end_at: "", reason: "" });
+      setMaintForm({ title: "", start_at: "", end_at: "", reason: "" });
     } finally {
       setMaintSaving(false);
     }
@@ -972,6 +973,12 @@ export default function ServiceDetails() {
 
         {showMaintForm && (
           <div className="mb-4 p-4 rounded-lg bg-neutral-light space-y-3">
+            <input
+              value={maintForm.title}
+              onChange={(e) => setMaintForm((p) => ({ ...p, title: e.target.value }))}
+              placeholder="Title (e.g. Database upgrade)"
+              className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-secondary-light mb-1 block">Start</label>
@@ -995,7 +1002,7 @@ export default function ServiceDetails() {
             <input
               value={maintForm.reason}
               onChange={(e) => setMaintForm((p) => ({ ...p, reason: e.target.value }))}
-              placeholder="Reason (optional)"
+              placeholder="Description (optional)"
               className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
             <div className="flex justify-end">
@@ -1020,9 +1027,9 @@ export default function ServiceDetails() {
                 className="flex items-start justify-between p-3 rounded-lg bg-neutral-light"
               >
                 <div className="text-sm space-y-0.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-secondary font-medium">
-                      {formatDate(w.start_at)} → {formatDate(w.end_at)}
+                      {w.title || "Scheduled Maintenance"}
                     </span>
                     {w.active && (
                       <span className="px-1.5 py-0.5 rounded text-xs bg-blue-500/15 text-blue-500 font-medium">
@@ -1030,6 +1037,9 @@ export default function ServiceDetails() {
                       </span>
                     )}
                   </div>
+                  <p className="text-secondary-light text-xs">
+                    {formatDate(w.start_at)} → {formatDate(w.end_at)}
+                  </p>
                   {w.reason && (
                     <p className="text-secondary-light text-xs">{w.reason}</p>
                   )}

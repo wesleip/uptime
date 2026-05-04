@@ -632,6 +632,7 @@ def _window_to_public(
     return MaintenanceWindowPublic(
         id=w.id,
         service_id=w.service_id,
+        title=w.title or "Scheduled Maintenance",
         start_at=w.start_at,
         end_at=w.end_at,
         reason=w.reason,

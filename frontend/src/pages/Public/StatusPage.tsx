@@ -20,7 +20,8 @@ interface ServiceStatus {
 }
 
 interface IncidentUpdate {
-  timestamp: string;
+  timestamp?: string;
+  created_at?: string;
   message: string;
   status?: string;
 }
@@ -80,6 +81,10 @@ interface PageData {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+function updateTimestamp(u: IncidentUpdate): string {
+  return u.timestamp ?? u.created_at ?? "";
+}
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -214,7 +219,7 @@ function IncidentCard({ incident }: { incident: Incident }) {
           {[...incident.updates].reverse().map((u, i) => (
             <div key={i}>
               <p className="text-[10px] text-secondary-light">
-                {new Date(u.timestamp).toUTCString()}
+                {new Date(updateTimestamp(u)).toUTCString()}
               </p>
               <p className="text-xs text-secondary mt-0.5">{u.message}</p>
             </div>
@@ -336,7 +341,7 @@ function PastIncidentRow({ incident }: { incident: PastIncident }) {
         <div className="px-4 pb-3 pt-0 border-t border-neutral-medium space-y-2 bg-neutral-light/30">
           {[...incident.updates].reverse().map((u, i) => (
             <div key={i} className="text-xs pt-2">
-              <p className="text-secondary-light">{fmtDateTime(u.timestamp)}</p>
+              <p className="text-secondary-light">{fmtDateTime(updateTimestamp(u))}</p>
               <p className="text-secondary mt-0.5">{u.message}</p>
             </div>
           ))}

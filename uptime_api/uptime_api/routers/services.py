@@ -799,7 +799,7 @@ async def add_incident_update(
     now = datetime.now(timezone.utc)
     updates = list(incident.updates or [])
     updates.append({"message": data.message, "status": data.status,
-                    "created_at": now.isoformat()})
+                    "timestamp": now.isoformat()})
     incident.updates = updates
     incident.status = data.status
     if data.status == "RESOLVED":

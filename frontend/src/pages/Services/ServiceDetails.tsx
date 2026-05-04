@@ -142,7 +142,7 @@ interface Incident {
   status: "INVESTIGATING" | "IDENTIFIED" | "MONITORING" | "RESOLVED";
   created_at: string;
   resolved_at: string | null;
-  updates: { message: string; created_at: string }[];
+  updates: { message: string; timestamp?: string; created_at?: string }[];
 }
 
 interface Metric {
@@ -1372,7 +1372,7 @@ export default function ServiceDetails() {
                           {inc.updates.map((u, i) => (
                             <div key={i} className="text-xs text-secondary-light border-l-2 border-neutral-medium pl-3">
                               <span className="text-secondary font-medium">{u.message || "—"}</span>
-                              <span className="ml-2">{formatDate(u.created_at)}</span>
+                              <span className="ml-2">{formatDate(u.timestamp ?? u.created_at)}</span>
                             </div>
                           ))}
                         </div>

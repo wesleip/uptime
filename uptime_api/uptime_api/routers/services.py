@@ -183,9 +183,19 @@ async def list_status_pages(
 ):
     result = await db.execute(select(StatusPageORM))
     pages = result.scalars().all()
+
+    all_ids = {sid for p in pages for sid in (p.service_ids or [])}
+    existing_ids: set[int] = set()
+    if all_ids:
+        svc_result = await db.execute(
+            select(ServiceORM.id).where(ServiceORM.id.in_(all_ids))
+        )
+        existing_ids = {row[0] for row in svc_result.all()}
+
     return {"pages": [StatusPagePublic(
         id=p.id, slug=p.slug, title=p.title,
-        description=p.description, service_ids=p.service_ids or [],
+        description=p.description,
+        service_ids=[sid for sid in (p.service_ids or []) if sid in existing_ids],
     ) for p in pages]}
 
 

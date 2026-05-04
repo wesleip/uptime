@@ -250,7 +250,11 @@ export default function StatusPages() {
                   <p className="text-xs text-secondary-light mt-1">{page.description}</p>
                 )}
                 <p className="text-xs text-secondary-light mt-1">
-                  {page.service_ids.length} service{page.service_ids.length !== 1 ? "s" : ""}
+                  {(() => {
+                    const existingIds = new Set(services.map((s) => s.id));
+                    const count = page.service_ids.filter((id) => existingIds.has(id)).length;
+                    return `${count} service${count !== 1 ? "s" : ""}`;
+                  })()}
                 </p>
                 <a
                   href={`/status/${page.slug}`}

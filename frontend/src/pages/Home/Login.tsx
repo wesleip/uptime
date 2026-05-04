@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import Logo from "../../assets/logo.png";
+import LogoDark from "../../assets/logo_dark-mode.png";
+import LogoLight from "../../assets/logo_light-mode.png";
 import api from "../../services/api";
 import { useTheme } from "../../contexts/ThemeContext";
 
@@ -19,7 +20,7 @@ function EyeIcon({ open }: { open: boolean }) {
 
 export default function Login() {
   const navigate = useNavigate();
-  const { reloadTheme } = useTheme();
+  const { dark, reloadTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -55,7 +56,7 @@ export default function Login() {
       <div className="w-full max-w-md bg-surface rounded-2xl shadow-lg p-8">
 
         <div className="mb-8 text-center">
-          <img src={Logo} alt="Logo" className="h-16 mx-auto" width={160} height={64} />
+          <img src={dark ? LogoDark : LogoLight} alt="Logo" className="h-16 mx-auto" />
           <h1 className="text-3xl mt-2 font-bold text-secondary">Welcome back</h1>
           <p className="text-secondary-light mt-2">Sign in to your account to continue</p>
         </div>

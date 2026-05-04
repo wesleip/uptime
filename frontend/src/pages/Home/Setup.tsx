@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import Logo from "../../assets/logo.png";
+import LogoDark from "../../assets/logo_dark-mode.png";
+import LogoLight from "../../assets/logo_light-mode.png";
 import api from "../../services/api";
+import { useTheme } from "../../contexts/ThemeContext";
 
 export default function Setup() {
   const navigate = useNavigate();
+  const { dark } = useTheme();
   const [form, setForm] = useState({ username: "", email: "", password: "", area: "" });
   const [loading, setLoading] = useState(false);
 
@@ -32,7 +35,7 @@ export default function Setup() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-md bg-surface rounded-2xl shadow-lg p-8">
         <div className="mb-8 text-center">
-          <img src={Logo} alt="Logo" className="h-16 mx-auto" width={160} height={64} />
+          <img src={dark ? LogoDark : LogoLight} alt="Logo" className="h-16 mx-auto" />
           <h1 className="text-2xl mt-2 font-bold text-secondary">Welcome to Uptime</h1>
           <p className="text-secondary-light mt-2 text-sm">
             Create your administrator account to get started.

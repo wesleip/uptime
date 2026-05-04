@@ -1,39 +1,39 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #22c55e;
-  --color-primary-dark: #16a34a;
-  --color-primary-light: #86efac;
+  --color-primary: #EC6608;
+  --color-primary-dark: #C55507;
+  --color-primary-light: #F5A472;
 
-  --color-background: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-hover: #f1f5f9;
+  --color-background: #F0EFEE;
+  --color-surface: #FFFFFF;
+  --color-surface-hover: #EBEBEB;
 
-  --color-secondary: #0f172a;
-  --color-secondary-light: #64748b;
+  --color-secondary: #000000;
+  --color-secondary-light: #3D4144;
 
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
 
-  --color-neutral-light: #f1f5f9;
-  --color-neutral-medium: #e2e8f0;
-  --color-neutral-dark: #cbd5f5;
+  --color-neutral-light: #EBEBEB;
+  --color-neutral-medium: #D4D4D5;
+  --color-neutral-dark: #9A9B9C;
 
 }
 
 /* ── Dark mode token overrides ── */
 .dark {
-  --color-background: #0f172a;
-  --color-surface: #1e293b;
-  --color-surface-hover: #334155;
+  --color-background: #000000;
+  --color-surface: #1C1E20;
+  --color-surface-hover: #2E3134;
 
-  --color-secondary: #e2e8f0;
-  --color-secondary-light: #94a3b8;
+  --color-secondary: #FFFFFF;
+  --color-secondary-light: #B5B8BA;
 
-  --color-neutral-light: #293548;
-  --color-neutral-medium: #334155;
-  --color-neutral-dark: #475569;
+  --color-neutral-light: #252729;
+  --color-neutral-medium: #3D4144;
+  --color-neutral-dark: #555A5D;
 }
 
 html,
@@ -45,35 +45,4 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-}
-
-/* ── Custom scrollbars — thin, rounded, theme-aware ── */
-
-/* WebKit (Chrome, Edge, Safari) */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--color-neutral-medium);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-neutral-dark);
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-neutral-medium) transparent;
 }

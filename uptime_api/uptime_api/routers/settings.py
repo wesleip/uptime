@@ -31,6 +31,7 @@ class SettingsPayload(BaseModel):
     notify_recovery: bool
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
+    check_retention_days: int = 90
 
     @model_validator(mode="after")
     def validate_latency_order(self):
@@ -60,6 +61,7 @@ async def get_settings(
         "notify_recovery": s.notify_recovery,
         "slack_webhook_url": s.slack_webhook_url or "",
         "discord_webhook_url": s.discord_webhook_url or "",
+        "check_retention_days": s.check_retention_days if s.check_retention_days is not None else 90,
     }
 
 
@@ -86,6 +88,7 @@ async def update_settings(
     s.notify_recovery = payload.notify_recovery
     s.slack_webhook_url = payload.slack_webhook_url
     s.discord_webhook_url = payload.discord_webhook_url
+    s.check_retention_days = payload.check_retention_days
     await db.commit()
     return {"message": "Settings updated"}
 

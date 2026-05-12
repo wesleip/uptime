@@ -147,6 +147,7 @@ class SettingsORM(Base):
     notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
     slack_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
     discord_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
+    check_retention_days: Mapped[int] = mapped_column(Integer, default=90)
 
 
 class IncidentORM(Base):

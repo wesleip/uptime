@@ -9,7 +9,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from uptime_api.database.engine import AsyncSessionLocal
 from uptime_api.database.models import (
@@ -726,10 +726,34 @@ async def _tick():
                             await _notify(snap, g, prev_status, new_status)
 
 
+async def _purge_old_checks():
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(select(SettingsORM).where(SettingsORM.id == 1))
+        settings_orm = result.scalar_one_or_none()
+        if not settings_orm:
+            return
+        retention = settings_orm.check_retention_days
+        if retention <= 0:
+            return
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention)
+        await session.execute(delete(CheckORM).where(CheckORM.created_at < cutoff))
+        await session.commit()
+
+
 async def monitor_loop():
+    last_purge: Optional[datetime] = None
     while True:
         try:
             await _tick()
         except Exception as e:
             print(f"[monitor] Error: {e}")
+
+        now = datetime.now(timezone.utc)
+        if last_purge is None or (now - last_purge).total_seconds() >= 86400:
+            try:
+                await _purge_old_checks()
+            except Exception as e:
+                print(f"[monitor] Purge error: {e}")
+            last_purge = now
+
         await asyncio.sleep(1)

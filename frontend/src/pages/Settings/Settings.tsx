@@ -17,6 +17,7 @@ interface SettingsData {
   notify_recovery: boolean;
   slack_webhook_url: string;
   discord_webhook_url: string;
+  check_retention_days: number;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -207,6 +208,14 @@ export default function Settings() {
               value={form.max_retries}
               min={1} max={10}
               onChange={(v) => set("max_retries", v)}
+            />
+          </Field>
+
+          <Field label="Check history retention" unit="days" hint="Checks older than this are deleted automatically. 0 = keep forever">
+            <NumberInput
+              value={form.check_retention_days}
+              min={0} max={3650}
+              onChange={(v) => set("check_retention_days", v)}
             />
           </Field>
         </div>

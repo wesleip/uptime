@@ -402,6 +402,37 @@ async def batch_delete(
     return {"deleted": deleted, "skipped": skipped}
 
 
+@router.post("/batch/config")
+async def batch_config(
+    payload: BulkConfigSchema,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(get_current_user),
+):
+    if not payload.ids:
+        raise HTTPException(status_code=400, detail="No ids provided")
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(payload.ids)))
+    services = result.scalars().all()
+
+    fields = {
+        "check_interval": payload.check_interval,
+        "timeout": payload.timeout,
+        "max_retries": payload.max_retries,
+        "up_latency": payload.up_latency,
+        "degraded_latency": payload.degraded_latency,
+    }
+    applied = {k: v for k, v in fields.items() if v is not None}
+    if not applied:
+        raise HTTPException(status_code=400, detail="No config fields provided")
+
+    for s in services:
+        for field, value in applied.items():
+            setattr(s, field, value)
+        _audit(db, current_user, "BATCH_CONFIG", s.id, s.name, applied)
+
+    await db.commit()
+    return {"updated": len(services), "fields": list(applied.keys())}
+
+
 # =========================================================
 # PAUSE / RESUME
 # =========================================================

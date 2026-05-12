@@ -12,11 +12,13 @@ import {
   IconMinus,
   IconStar,
   IconStarFilled,
+  IconSettings,
 } from "@tabler/icons-react";
 import { useFavorites } from "../../hooks/useFavorites";
 import toast from "react-hot-toast";
 import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
+import BulkConfigModal from "./BulkConfigModal";
 import api from "../../services/api";
 
 // ─────────────────────────────────────────────────────────────────
@@ -84,6 +86,7 @@ export default function ListServices() {
   // Batch selection
   const [selected, setSelected]         = useState<Set<number>>(new Set());
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [bulkConfigOpen, setBulkConfigOpen] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -227,6 +230,19 @@ export default function ListServices() {
     }
   }
 
+  async function batchConfig(config: Record<string, number>) {
+    const ids = Array.from(selected);
+    try {
+      const res = await api.post("/api/v1/services/batch/config", { ids, ...config });
+      toast.success(`Config applied to ${res.data.updated} service(s)`);
+      setBulkConfigOpen(false);
+      clearSelection();
+      fetchServices();
+    } catch {
+      toast.error("Failed to apply config");
+    }
+  }
+
   // ── Render ───────────────────────────────────────────────────────
   return (
     <div className="space-y-4">
@@ -323,6 +339,12 @@ export default function ListServices() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-neutral-medium text-secondary text-xs font-medium hover:bg-surface-hover transition-colors"
               >
                 <IconPlayerPlay size={13} /> Resume
+              </button>
+              <button
+                onClick={() => setBulkConfigOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-neutral-medium text-secondary text-xs font-medium hover:bg-surface-hover transition-colors"
+              >
+                <IconSettings size={13} /> Configure
               </button>
               <button
                 onClick={() => setDeleteConfirm(true)}
@@ -431,6 +453,13 @@ export default function ListServices() {
         onClose={() => setIsModalOpen(false)}
         service={selectedService}
         onSave={handleSave}
+      />
+
+      <BulkConfigModal
+        isOpen={bulkConfigOpen}
+        count={selected.size}
+        onClose={() => setBulkConfigOpen(false)}
+        onApply={batchConfig}
       />
     </div>
   );

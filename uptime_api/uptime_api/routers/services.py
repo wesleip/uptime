@@ -583,6 +583,52 @@ async def get_service_summary(
 
 
 # =========================================================
+# LATENCY PERCENTILES
+# =========================================================
+@router.get("/{service_id}/latency-percentiles")
+async def get_latency_percentiles(
+    service_id: int,
+    period: str = Query("all", pattern="^(24h|7d|30d|all)$"),
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    await _find(db, service_id)
+    now = datetime.now(timezone.utc)
+    cutoffs = {
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "30d": timedelta(days=30),
+    }
+
+    q = (
+        select(CheckORM.latency)
+        .where(CheckORM.service_id == service_id)
+        .where(CheckORM.latency.isnot(None))
+    )
+    if period in cutoffs:
+        q = q.where(CheckORM.timestamp >= now - cutoffs[period])
+
+    result = await db.execute(q)
+    values = sorted(row[0] for row in result.all())
+
+    if not values:
+        return {"p50": None, "p90": None, "p99": None, "count": 0}
+
+    def _percentile(data: list, p: float) -> float:
+        idx = (len(data) - 1) * p / 100
+        lo = int(idx)
+        hi = min(lo + 1, len(data) - 1)
+        return round(data[lo] + (data[hi] - data[lo]) * (idx - lo), 1)
+
+    return {
+        "p50": _percentile(values, 50),
+        "p90": _percentile(values, 90),
+        "p99": _percentile(values, 99),
+        "count": len(values),
+    }
+
+
+# =========================================================
 # EVENTS
 # =========================================================
 @router.get("/{service_id}/events")

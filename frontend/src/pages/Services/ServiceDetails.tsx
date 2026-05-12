@@ -152,6 +152,13 @@ interface Metric {
   timestamp: string;
 }
 
+interface Percentiles {
+  p50: number | null;
+  p90: number | null;
+  p99: number | null;
+  count: number;
+}
+
 interface Summary {
   uptime: number;
   totalChecks: number;
@@ -222,6 +229,7 @@ export default function ServiceDetails() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [activePeriod, setActivePeriod] = useState<UptimePeriod>("all");
+  const [percentiles, setPercentiles] = useState<Percentiles | null>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const isEditingRef = useRef(false);
@@ -321,6 +329,14 @@ export default function ServiceDetails() {
       });
     });
   }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    api
+      .get<Percentiles>(`/api/v1/services/${id}/latency-percentiles`, { params: { period: activePeriod } })
+      .then((r) => setPercentiles(r.data))
+      .catch(() => {});
+  }, [id, activePeriod]);
 
   useEffect(() => {
     if (!id) return;
@@ -837,6 +853,40 @@ export default function ServiceDetails() {
                 {summary?.downChecks ?? "—"}
               </p>
             </div>
+
+            {percentiles && (
+              <div className="mt-4 pt-3 border-t border-neutral-medium">
+                <p className="text-xs font-medium text-secondary-light uppercase tracking-wide mb-2">
+                  Latency percentiles ({activePeriod})
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { label: "P50", value: percentiles.p50 },
+                      { label: "P90", value: percentiles.p90 },
+                      { label: "P99", value: percentiles.p99 },
+                    ] as { label: string; value: number | null }[]
+                  ).map(({ label, value }) => (
+                    <div
+                      key={label}
+                      className="flex flex-col items-center py-2 px-1 rounded-lg bg-neutral-light"
+                    >
+                      <span className="text-[10px] font-semibold text-secondary-light uppercase tracking-widest">
+                        {label}
+                      </span>
+                      <span className="text-sm font-semibold text-secondary mt-0.5">
+                        {value !== null ? `${value} ms` : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {percentiles.count > 0 && (
+                  <p className="text-[10px] text-secondary-light mt-1.5 text-right">
+                    based on {percentiles.count} checks
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 

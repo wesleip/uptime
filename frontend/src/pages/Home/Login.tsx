@@ -55,9 +55,14 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-md bg-surface rounded-2xl shadow-lg p-8">
 
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <img src={dark ? LogoDark : LogoLight} alt="Logo" className="h-16 mx-auto" />
-          <h1 className="text-3xl mt-2 font-bold text-secondary">Welcome back</h1>
+        </div>
+
+        <hr className="border-neutral-medium mb-6" />
+
+        <div className="mb-6 text-center">
+          <h1 className="text-3xl font-bold text-secondary">Welcome back</h1>
           <p className="text-secondary-light mt-2">Sign in to your account to continue</p>
         </div>
 

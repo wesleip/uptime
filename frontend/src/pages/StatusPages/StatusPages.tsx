@@ -8,6 +8,8 @@ interface StatusPage {
   title: string;
   description: string;
   service_ids: number[];
+  logo_url?: string | null;
+  primary_color?: string | null;
 }
 
 interface Service {
@@ -20,13 +22,23 @@ interface PageForm {
   title: string;
   description: string;
   service_ids: number[];
+  logo_url: string;
+  primary_color: string;
 }
+
+const PRESET_COLORS = [
+  "#6366f1", "#8b5cf6", "#ec4899", "#ef4444",
+  "#f97316", "#eab308", "#22c55e", "#14b8a6",
+  "#3b82f6", "#64748b", "#0ea5e9", "#d946ef",
+];
 
 const emptyForm = (): PageForm => ({
   slug: "",
   title: "",
   description: "",
   service_ids: [],
+  logo_url: "",
+  primary_color: "",
 });
 
 export default function StatusPages() {
@@ -61,6 +73,8 @@ export default function StatusPages() {
       title: page.title,
       description: page.description,
       service_ids: page.service_ids,
+      logo_url: page.logo_url ?? "",
+      primary_color: page.primary_color ?? "",
     });
     setShowForm(true);
   }
@@ -77,12 +91,17 @@ export default function StatusPages() {
       return;
     }
     setSaving(true);
+    const payload = {
+      ...form,
+      logo_url: form.logo_url.trim() || null,
+      primary_color: form.primary_color || null,
+    };
     try {
       if (editing) {
-        await api.put(`/api/v1/services/status-pages/${editing.id}`, form);
+        await api.put(`/api/v1/services/status-pages/${editing.id}`, payload);
         toast.success("Status page updated.");
       } else {
-        await api.post("/api/v1/services/status-pages", form);
+        await api.post("/api/v1/services/status-pages", payload);
         toast.success("Status page created.");
       }
       cancel();
@@ -177,6 +196,64 @@ export default function StatusPages() {
             />
           </div>
 
+          {/* Branding */}
+          <div className="pt-1 border-t border-neutral-medium">
+            <p className="text-xs font-medium text-secondary-light mb-3 uppercase tracking-wide">Branding</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">
+                  Logo URL <span className="opacity-60">(optional — publicly accessible image)</span>
+                </label>
+                <input
+                  value={form.logo_url}
+                  onChange={(e) => setForm((p) => ({ ...p, logo_url: e.target.value }))}
+                  placeholder="https://example.com/logo.png"
+                  className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+                {form.logo_url.trim() && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <img
+                      src={form.logo_url.trim()}
+                      alt="Logo preview"
+                      className="h-8 w-auto object-contain rounded border border-neutral-medium bg-neutral-light p-1"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                    />
+                    <span className="text-xs text-secondary-light">preview</span>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">
+                  Primary color <span className="opacity-60">(optional)</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, primary_color: "" }))}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-110 bg-neutral-medium ${!form.primary_color ? "ring-2 ring-offset-1 ring-primary" : ""}`}
+                    title="Default"
+                  />
+                  {PRESET_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, primary_color: c }))}
+                      className={`w-6 h-6 rounded-full transition-transform hover:scale-110 ${form.primary_color === c ? "ring-2 ring-offset-1 ring-primary" : ""}`}
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+                {form.primary_color && (
+                  <p className="mt-2 text-xs font-mono text-secondary-light flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: form.primary_color }} />
+                    {form.primary_color}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="text-xs text-secondary-light mb-2 block">Services to display</label>
             {services.length === 0 ? (
@@ -241,6 +318,20 @@ export default function StatusPages() {
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
+                  {page.logo_url && (
+                    <img
+                      src={page.logo_url}
+                      alt=""
+                      className="h-5 w-auto object-contain rounded"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                    />
+                  )}
+                  {page.primary_color && (
+                    <span
+                      className="w-3 h-3 rounded-full flex-shrink-0 border border-black/10"
+                      style={{ backgroundColor: page.primary_color }}
+                    />
+                  )}
                   <p className="text-sm font-semibold text-secondary">{page.title}</p>
                   <span className="text-xs text-secondary-light font-mono bg-neutral-light px-1.5 py-0.5 rounded">
                     /{page.slug}

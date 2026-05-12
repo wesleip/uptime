@@ -22,6 +22,7 @@ import ServiceModal from "./ServiceModal";
 import BulkConfigModal from "./BulkConfigModal";
 import ManageGroupsModal, { type ServiceGroup } from "../../components/services/ManageGroupsModal";
 import api from "../../services/api";
+import { groupColor } from "../../utils/groupColor";
 
 // ─────────────────────────────────────────────────────────────────
 // Custom checkbox — adapts to light/dark theme via CSS variables
@@ -65,7 +66,6 @@ interface Service {
   sla_target?: number | null;
   group_id?: number | null;
   group_name?: string | null;
-  group_color?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -343,7 +343,7 @@ export default function ListServices() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setActiveGroupId(null)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeGroupId === null ? "bg-secondary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeGroupId === null ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
             >
               All groups
             </button>
@@ -351,14 +351,9 @@ export default function ListServices() {
               <button
                 key={g.id}
                 onClick={() => setActiveGroupId(activeGroupId === g.id ? null : g.id)}
-                className="px-3 py-1 rounded-full text-xs font-medium transition-colors text-white/90"
-                style={{
-                  backgroundColor: activeGroupId === g.id ? g.color : undefined,
-                  color: activeGroupId === g.id ? "white" : undefined,
-                  border: `1.5px solid ${g.color}`,
-                  ...(activeGroupId !== g.id ? { color: g.color, backgroundColor: "transparent" } : {}),
-                }}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeGroupId === g.id ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
               >
+                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${activeGroupId === g.id ? "bg-white" : "bg-white dark:bg-[#EC6608]"}`} />
                 {g.name}
               </button>
             ))}
@@ -613,7 +608,7 @@ function ServiceList({
                     {service.group_name && (
                       <span
                         className="px-1.5 py-0.5 rounded text-xs font-medium text-white/90"
-                        style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+                        style={{ backgroundColor: groupColor(service.group_id ?? 0) }}
                       >
                         {service.group_name}
                       </span>

@@ -7,14 +7,7 @@ export interface ServiceGroup {
   id: number;
   name: string;
   description?: string | null;
-  color: string;
 }
-
-const PRESET_COLORS = [
-  "#6366f1", "#8b5cf6", "#ec4899", "#ef4444",
-  "#f97316", "#eab308", "#22c55e", "#14b8a6",
-  "#3b82f6", "#64748b",
-];
 
 interface Props {
   isOpen: boolean;
@@ -29,7 +22,6 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
 
   const [formName, setFormName] = useState("");
   const [formDesc, setFormDesc] = useState("");
-  const [formColor, setFormColor] = useState(PRESET_COLORS[0]);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
 
   async function fetchGroups() {
@@ -58,7 +50,6 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
     setEditingId(null);
     setFormName("");
     setFormDesc("");
-    setFormColor(PRESET_COLORS[0]);
     setCreating(true);
   }
 
@@ -67,7 +58,6 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
     setEditingId(g.id);
     setFormName(g.name);
     setFormDesc(g.description ?? "");
-    setFormColor(g.color);
   }
 
   function cancelForm() {
@@ -78,7 +68,7 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
   async function saveCreate() {
     if (!formName.trim()) return;
     try {
-      await api.post("/api/v1/groups/", { name: formName.trim(), description: formDesc.trim() || null, color: formColor });
+      await api.post("/api/v1/groups/", { name: formName.trim(), description: formDesc.trim() || null });
       toast.success("Group created");
       setCreating(false);
       await fetchGroups();
@@ -91,7 +81,7 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
   async function saveEdit() {
     if (!formName.trim() || editingId === null) return;
     try {
-      await api.put(`/api/v1/groups/${editingId}`, { name: formName.trim(), description: formDesc.trim() || null, color: formColor });
+      await api.put(`/api/v1/groups/${editingId}`, { name: formName.trim(), description: formDesc.trim() || null });
       toast.success("Group updated");
       setEditingId(null);
       await fetchGroups();
@@ -132,13 +122,13 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
             <div key={g.id}>
               {editingId === g.id ? (
                 <GroupForm
-                  name={formName} desc={formDesc} color={formColor}
-                  onNameChange={setFormName} onDescChange={setFormDesc} onColorChange={setFormColor}
+                  name={formName} desc={formDesc}
+                  onNameChange={setFormName} onDescChange={setFormDesc}
                   onSave={saveEdit} onCancel={cancelForm}
                 />
               ) : (
                 <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-neutral-medium bg-surface-hover/30">
-                  <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: g.color }} />
+                  <span className="w-3 h-3 rounded-full flex-shrink-0 bg-white dark:bg-[#EC6608]" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-secondary truncate">{g.name}</p>
                     {g.description && <p className="text-xs text-secondary-light truncate">{g.description}</p>}
@@ -170,8 +160,8 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
 
           {creating && (
             <GroupForm
-              name={formName} desc={formDesc} color={formColor}
-              onNameChange={setFormName} onDescChange={setFormDesc} onColorChange={setFormColor}
+              name={formName} desc={formDesc}
+              onNameChange={setFormName} onDescChange={setFormDesc}
               onSave={saveCreate} onCancel={cancelForm}
             />
           )}
@@ -191,23 +181,16 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
 }
 
 function GroupForm({
-  name, desc, color,
-  onNameChange, onDescChange, onColorChange,
+  name, desc,
+  onNameChange, onDescChange,
   onSave, onCancel,
 }: {
-  name: string; desc: string; color: string;
+  name: string; desc: string;
   onNameChange: (v: string) => void;
   onDescChange: (v: string) => void;
-  onColorChange: (v: string) => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
-  const PRESET_COLORS = [
-    "#6366f1", "#8b5cf6", "#ec4899", "#ef4444",
-    "#f97316", "#eab308", "#22c55e", "#14b8a6",
-    "#3b82f6", "#64748b",
-  ];
-
   return (
     <div className="p-3 rounded-lg border border-primary/30 bg-primary/5 space-y-2.5">
       <input
@@ -223,20 +206,6 @@ function GroupForm({
         placeholder="Description (optional)"
         className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
       />
-      <div>
-        <p className="text-xs text-secondary-light mb-1.5">Color</p>
-        <div className="flex flex-wrap gap-1.5">
-          {PRESET_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onColorChange(c)}
-              className={`w-6 h-6 rounded-full transition-transform hover:scale-110 ${color === c ? "ring-2 ring-offset-1 ring-primary" : ""}`}
-              style={{ backgroundColor: c }}
-            />
-          ))}
-        </div>
-      </div>
       <div className="flex gap-2 pt-1">
         <button
           onClick={onSave}

@@ -94,6 +94,7 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
   }
 
   function handleLogout() {
+    localStorage.setItem("theme", dark ? "dark" : "light");
     localStorage.removeItem("currentUser");
     reloadTheme();
     navigate("/");

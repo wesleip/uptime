@@ -226,6 +226,8 @@ async def list_status_pages(
         id=p.id, slug=p.slug, title=p.title,
         description=p.description,
         service_ids=[sid for sid in (p.service_ids or []) if sid in existing_ids],
+        logo_url=p.logo_url,
+        primary_color=p.primary_color,
     ) for p in pages]}
 
 
@@ -246,12 +248,15 @@ async def create_status_page(
         description=data.description,
         service_ids=data.service_ids,
         created_by=current_user.id,
+        logo_url=data.logo_url,
+        primary_color=data.primary_color,
     )
     db.add(page)
     await db.commit()
     await db.refresh(page)
     return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
-                            description=page.description, service_ids=page.service_ids or [])
+                            description=page.description, service_ids=page.service_ids or [],
+                            logo_url=page.logo_url, primary_color=page.primary_color)
 
 
 @router.put("/status-pages/{page_id}", tags=["status-pages"])
@@ -268,9 +273,12 @@ async def update_status_page(
     page.title = data.title
     page.description = data.description
     page.service_ids = data.service_ids
+    page.logo_url = data.logo_url
+    page.primary_color = data.primary_color
     await db.commit()
     return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
-                            description=page.description, service_ids=page.service_ids or [])
+                            description=page.description, service_ids=page.service_ids or [],
+                            logo_url=page.logo_url, primary_color=page.primary_color)
 
 
 @router.delete("/status-pages/{page_id}", status_code=204, tags=["status-pages"])

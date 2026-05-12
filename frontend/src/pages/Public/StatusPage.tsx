@@ -72,6 +72,8 @@ interface PastMaintenance {
 interface PageData {
   title: string;
   description: string;
+  logo_url?: string | null;
+  primary_color?: string | null;
   services: ServiceStatus[];
   active_incidents: Incident[];
   past_incidents: PastIncident[];
@@ -286,15 +288,17 @@ function ServiceRow({ svc }: { svc: ServiceStatus }) {
 
 // ── StatusBanner ──────────────────────────────────────────────────────────────
 
-function systemSummary(services: ServiceStatus[]) {
+function systemSummary(services: ServiceStatus[], brandColor?: string | null) {
   if (!services.length) return null;
   const anyDown = services.some((s) => s.status === "DOWN");
   const anyDegraded = services.some((s) => s.status === "DEGRADED");
   if (anyDown)
-    return { label: "Partial Outage", cls: "bg-error/10 text-error border-error/20", dot: "bg-error" };
+    return { label: "Partial Outage", cls: "bg-error/10 text-error border-error/20", dot: "bg-error", style: undefined };
   if (anyDegraded)
-    return { label: "Degraded Performance", cls: "bg-warning/10 text-warning border-warning/20", dot: "bg-warning" };
-  return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse" };
+    return { label: "Degraded Performance", cls: "bg-warning/10 text-warning border-warning/20", dot: "bg-warning", style: undefined };
+  if (brandColor)
+    return { label: "All Systems Operational", cls: "border", dot: "", style: { backgroundColor: `${brandColor}15`, color: brandColor, borderColor: `${brandColor}40` }, dotStyle: { backgroundColor: brandColor } };
+  return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse", style: undefined };
 }
 
 // ── PastIncidentRow ───────────────────────────────────────────────────────────
@@ -572,7 +576,8 @@ export default function StatusPage() {
     return result;
   }, [data]);
 
-  const summary = useMemo(() => (data ? systemSummary(data.services) : null), [data]);
+  const brand = data?.primary_color ?? null;
+  const summary = useMemo(() => (data ? systemSummary(data.services, brand) : null), [data, brand]);
 
   if (error)
     return (
@@ -592,19 +597,42 @@ export default function StatusPage() {
 
   return (
     <div className="min-h-screen bg-background px-4 py-12">
+      {brand && (
+        <div className="fixed top-0 left-0 right-0 h-1 z-50" style={{ backgroundColor: brand }} />
+      )}
       <div className="max-w-2xl mx-auto space-y-8">
 
         {/* ── Header ─────────────────────────────────────────────── */}
         <div className="text-center space-y-3">
-          <h1 className="text-2xl font-bold text-secondary">{data.title}</h1>
+          {data.logo_url && (
+            <div className="flex justify-center mb-1">
+              <img
+                src={data.logo_url}
+                alt={data.title}
+                className="h-12 w-auto object-contain"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+              />
+            </div>
+          )}
+          <h1
+            className="text-2xl font-bold"
+            style={brand ? { color: brand } : undefined}
+          >
+            {!brand && <span className="text-secondary">{data.title}</span>}
+            {brand && data.title}
+          </h1>
           {data.description && (
             <p className="text-secondary-light text-sm">{data.description}</p>
           )}
           {summary && (
             <div
               className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full text-sm font-medium border ${summary.cls}`}
+              style={summary.style}
             >
-              <span className={`w-2 h-2 rounded-full ${summary.dot}`} />
+              <span
+                className={`w-2 h-2 rounded-full ${summary.dot}`}
+                style={(summary as any).dotStyle}
+              />
               {summary.label}
             </div>
           )}
@@ -669,11 +697,18 @@ export default function StatusPage() {
         {groups.map(({ tag, services }) => (
           <div key={tag}>
             {hasMultipleGroups && tag && (
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary-light mb-2 px-0.5">
-                {tag}
+              <h2
+                className="text-xs font-semibold uppercase tracking-wider mb-2 px-0.5"
+                style={brand ? { color: brand } : undefined}
+              >
+                {!brand && <span className="text-secondary-light">{tag}</span>}
+                {brand && tag}
               </h2>
             )}
-            <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+            <div
+              className="bg-surface rounded-xl overflow-hidden border"
+              style={brand ? { borderColor: `${brand}30` } : undefined}
+            >
               {services.map((svc) => (
                 <ServiceRow key={svc.id} svc={svc} />
               ))}

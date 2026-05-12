@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { IconCheck, IconStar, IconStarFilled } from "@tabler/icons-react";
+import { groupColor } from "../../utils/groupColor";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
 type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET";
@@ -22,8 +23,8 @@ interface Service {
   ssl_expires_at?: string | null;
   monitor_type?: MonitorType | null;
   sla_target?: number | null;
+  group_id?: number | null;
   group_name?: string | null;
-  group_color?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -134,7 +135,7 @@ export default function ServiceCard({
         {service.group_name && (
           <span
             className="px-1.5 py-0.5 rounded text-xs font-medium text-white/90"
-            style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+            style={{ backgroundColor: groupColor(service.group_id ?? 0) }}
           >
             {service.group_name}
           </span>

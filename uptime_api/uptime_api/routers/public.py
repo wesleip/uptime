@@ -268,6 +268,8 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
     return {
         "title":                 page.title,
         "description":           page.description,
+        "logo_url":              page.logo_url,
+        "primary_color":         page.primary_color,
         "services":              services_data,
         "active_incidents":      active_incidents,
         "past_incidents":        past_incidents,

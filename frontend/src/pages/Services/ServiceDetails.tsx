@@ -12,6 +12,7 @@ import {
   Stop,
 } from "../../components/icons/StatusIcons";
 import api from "../../services/api";
+import { groupColor } from "../../utils/groupColor";
 import { useFavorites } from "../../hooks/useFavorites";
 import { IconStar, IconStarFilled } from "@tabler/icons-react";
 
@@ -137,7 +138,6 @@ interface Service {
   tags?: string[];
   group_id?: number | null;
   group_name?: string | null;
-  group_color?: string | null;
   ssl_expires_at?: string | null;
   domain_expires_at?: string | null;
   monitor_type?: string | null;
@@ -711,7 +711,7 @@ export default function ServiceDetails() {
                   {service.group_name && (
                     <span
                       className="px-2 py-0.5 rounded text-xs font-medium text-white/90"
-                      style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+                      style={{ backgroundColor: groupColor(service.group_id ?? 0) }}
                     >
                       {service.group_name}
                     </span>

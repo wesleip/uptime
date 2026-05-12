@@ -194,6 +194,8 @@ class StatusPageORM(Base):
     created_by: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    logo_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    primary_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
 
 class AlertRuleORM(Base):

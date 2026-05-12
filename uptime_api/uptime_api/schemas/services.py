@@ -134,6 +134,8 @@ class StatusPageCreate(BaseModel):
     title: str
     description: str = ""
     service_ids: List[int] = []
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None
 
 
 class StatusPagePublic(BaseModel):
@@ -142,3 +144,5 @@ class StatusPagePublic(BaseModel):
     title: str
     description: str
     service_ids: List[int]
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None

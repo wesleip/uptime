@@ -60,6 +60,7 @@ interface Service {
   lastCheck?: string | null;
   tags?: string[];
   ssl_expires_at?: string | null;
+  sla_target?: number | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -558,6 +559,11 @@ function ServiceList({
                     {showSsl && (
                       <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${sslColor}`}>
                         SSL {sslDays}d
+                      </span>
+                    )}
+                    {service.sla_target != null && (
+                      <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
+                        SLA {service.sla_target}%
                       </span>
                     )}
                   </div>

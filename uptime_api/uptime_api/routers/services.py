@@ -90,6 +90,7 @@ def _to_public(
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
         notes=s.notes,
+        sla_target=s.sla_target,
     )
 
 
@@ -130,6 +131,7 @@ async def create_service(
         slack_webhook_url=service.slack_webhook_url,
         discord_webhook_url=service.discord_webhook_url,
         notes=service.notes,
+        sla_target=service.sla_target,
         created_by=current_user.id,
     )
     db.add(new_service)
@@ -291,7 +293,7 @@ async def update_service(
 
     _tracked = ["name", "url", "tags", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
-                "slack_webhook_url", "discord_webhook_url", "notes"]
+                "slack_webhook_url", "discord_webhook_url", "notes", "sla_target"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
     s.name = service_data.name
@@ -305,6 +307,7 @@ async def update_service(
     s.slack_webhook_url = service_data.slack_webhook_url
     s.discord_webhook_url = service_data.discord_webhook_url
     s.notes = service_data.notes
+    s.sla_target = service_data.sla_target
 
     new_vals = {f: getattr(s, f) for f in _tracked}
     diff = {k: {"from": old_vals[k], "to": new_vals[k]}

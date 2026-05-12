@@ -21,6 +21,7 @@ interface Service {
   tags?: string[];
   ssl_expires_at?: string | null;
   monitor_type?: MonitorType | null;
+  sla_target?: number | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -129,6 +130,11 @@ export default function ServiceCard({
           </span>
         )}
         <SslBadge ssl_expires_at={service.ssl_expires_at} />
+        {service.sla_target != null && (
+          <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
+            SLA {service.sla_target}%
+          </span>
+        )}
       </div>
 
       {service.tags && service.tags.length > 0 && (

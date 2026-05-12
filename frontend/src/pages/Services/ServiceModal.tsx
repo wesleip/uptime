@@ -16,6 +16,7 @@ interface Service {
   slack_webhook_url?: string | null;
   discord_webhook_url?: string | null;
   notes?: string | null;
+  sla_target?: number | null;
 }
 
 interface Props {
@@ -73,6 +74,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [slackUrl, setSlackUrl] = useState("");
   const [discordUrl, setDiscordUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [slaTarget, setSlaTarget] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -88,13 +90,14 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSlackUrl(service.slack_webhook_url || "");
       setDiscordUrl(service.discord_webhook_url || "");
       setNotes(service.notes || "");
+      setSlaTarget(service.sla_target != null ? String(service.sla_target) : "");
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setMonitorType("HTTP"); setTcpPort("");
       setDnsRecordType("A"); setDnsExpectedIp("");
       setSslAlertThreshold("30");
       setSlackUrl(""); setDiscordUrl("");
-      setNotes("");
+      setNotes(""); setSlaTarget("");
     }
     setError("");
   }, [service, isOpen]);
@@ -125,6 +128,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       slack_webhook_url: slackUrl.trim() || null,
       discord_webhook_url: discordUrl.trim() || null,
       notes: notes.trim() || null,
+      sla_target: slaTarget !== "" ? Math.min(100, Math.max(0, parseFloat(slaTarget))) : null,
     };
     onSave(isEdit && service?.id ? { ...payload, id: service.id } : payload, isEdit);
     onClose();
@@ -261,6 +265,21 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
               rows={3}
               placeholder="Responsible team, dependencies, runbook link…"
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 resize-none"
+            />
+          </div>
+
+          {/* SLA target */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">
+              SLA target % <span className="opacity-60">(optional — e.g. 99.9)</span>
+            </label>
+            <input
+              type="number"
+              min={0} max={100} step={0.01}
+              value={slaTarget}
+              onChange={(e) => setSlaTarget(e.target.value)}
+              placeholder="99.9"
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </div>
 

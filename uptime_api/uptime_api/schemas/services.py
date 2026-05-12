@@ -17,6 +17,7 @@ class ServiceSchema(BaseModel):
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
     notes: Optional[str] = None
+    sla_target: Optional[float] = None
 
 
 class ServicePublicSchema(BaseModel):
@@ -42,6 +43,7 @@ class ServicePublicSchema(BaseModel):
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
     notes: Optional[str] = None
+    sla_target: Optional[float] = None
 
 
 class ServiceListPublicSchema(BaseModel):

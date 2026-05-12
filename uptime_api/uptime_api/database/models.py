@@ -86,6 +86,8 @@ class ServiceORM(Base):
     ssl_alert_threshold: Mapped[int] = mapped_column(Integer, default=30)
     # Free-form notes/context for operators
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # SLA target percentage (e.g. 99.9)
+    sla_target: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
 
 class CheckORM(Base):

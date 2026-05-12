@@ -135,6 +135,7 @@ interface Service {
   dns_expected_ip?: string | null;
   ssl_alert_threshold?: number;
   notes?: string | null;
+  sla_target?: number | null;
 }
 
 interface Incident {
@@ -736,6 +737,23 @@ export default function ServiceDetails() {
                   className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm resize-none"
                 />
               </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">
+                  SLA target % <span className="opacity-60">(optional — e.g. 99.9)</span>
+                </label>
+                <input
+                  type="number"
+                  min={0} max={100} step={0.01}
+                  value={form?.sla_target ?? ""}
+                  onChange={(e) =>
+                    setForm((p) =>
+                      p ? { ...p, sla_target: e.target.value !== "" ? Math.min(100, Math.max(0, parseFloat(e.target.value))) : null } : p
+                    )
+                  }
+                  placeholder="99.9"
+                  className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -969,6 +987,21 @@ export default function ServiceDetails() {
                   {service.status.charAt(0) + service.status.slice(1).toLowerCase()}
                 </span>
               </p>
+              {service.sla_target != null && periodUptime !== null && (
+                <p className="flex items-center gap-2">
+                  <span className="text-secondary">SLA {service.sla_target}%:</span>
+                  {periodUptime >= service.sla_target ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-success/15 text-success">
+                      ✓ Within SLA
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-error/15 text-error">
+                      ✗ Outside SLA
+                    </span>
+                  )}
+                  <span className="text-secondary-light text-xs">({periodUptime}% {activePeriod})</span>
+                </p>
+              )}
               {service.monitor_type !== "ICMP" && service.monitor_type !== "DNS" && (
                 <p>
                   <span className="text-secondary">Method:</span>{" "}

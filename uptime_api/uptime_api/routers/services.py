@@ -583,6 +583,77 @@ async def get_service_summary(
 
 
 # =========================================================
+# RELIABILITY METRICS (MTTR / MTBF)
+# =========================================================
+@router.get("/{service_id}/reliability")
+async def get_reliability_metrics(
+    service_id: int,
+    period: str = Query("all", pattern="^(24h|7d|30d|all)$"),
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    await _find(db, service_id)
+    now = datetime.now(timezone.utc)
+    cutoffs = {
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "30d": timedelta(days=30),
+    }
+
+    q = (
+        select(EventORM)
+        .where(
+            EventORM.service_id == service_id,
+            EventORM.type.in_(["DOWN", "DEGRADED", "UP"]),
+        )
+        .order_by(EventORM.created_at.asc())
+    )
+    if period in cutoffs:
+        q = q.where(EventORM.created_at >= now - cutoffs[period])
+
+    result = await db.execute(q)
+    events = result.scalars().all()
+
+    if not events:
+        return {"mttr_minutes": None, "mtbf_hours": None, "incidents": 0}
+
+    # Pair each failure start (DOWN/DEGRADED) with its recovery (UP)
+    recovery_durations: list[float] = []
+    incident_starts: list[datetime] = []
+    in_incident: datetime | None = None
+
+    for ev in events:
+        if ev.type in ("DOWN", "DEGRADED") and in_incident is None:
+            in_incident = ev.created_at
+            incident_starts.append(in_incident)
+        elif ev.type == "UP" and in_incident is not None:
+            recovery_durations.append((ev.created_at - in_incident).total_seconds())
+            in_incident = None
+
+    n_incidents = len(incident_starts)
+    if n_incidents == 0:
+        return {"mttr_minutes": None, "mtbf_hours": None, "incidents": 0}
+
+    # MTTR = mean of completed recovery durations
+    mttr_minutes: float | None = None
+    if recovery_durations:
+        mttr_minutes = round(sum(recovery_durations) / len(recovery_durations) / 60, 1)
+
+    # MTBF = total uptime in the period / number of failures
+    period_start = (now - cutoffs[period]) if period in cutoffs else events[0].created_at
+    period_seconds = (now - period_start).total_seconds()
+    total_downtime = sum(recovery_durations)
+    uptime_seconds = max(0.0, period_seconds - total_downtime)
+    mtbf_hours = round(uptime_seconds / n_incidents / 3600, 2)
+
+    return {
+        "mttr_minutes": mttr_minutes,
+        "mtbf_hours": mtbf_hours,
+        "incidents": n_incidents,
+    }
+
+
+# =========================================================
 # LATENCY PERCENTILES
 # =========================================================
 @router.get("/{service_id}/latency-percentiles")

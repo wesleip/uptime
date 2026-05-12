@@ -159,6 +159,12 @@ interface Percentiles {
   count: number;
 }
 
+interface Reliability {
+  mttr_minutes: number | null;
+  mtbf_hours: number | null;
+  incidents: number;
+}
+
 interface Summary {
   uptime: number;
   totalChecks: number;
@@ -218,6 +224,16 @@ function getCurrentUser(): { id: number; role: "admin" | "user" } | null {
   }
 }
 
+function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h < 24) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  const rh = h % 24;
+  return rh > 0 ? `${d}d ${rh}h` : `${d}d`;
+}
+
 export default function ServiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -230,6 +246,7 @@ export default function ServiceDetails() {
   const [events, setEvents] = useState<any[]>([]);
   const [activePeriod, setActivePeriod] = useState<UptimePeriod>("all");
   const [percentiles, setPercentiles] = useState<Percentiles | null>(null);
+  const [reliability, setReliability] = useState<Reliability | null>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const isEditingRef = useRef(false);
@@ -332,9 +349,14 @@ export default function ServiceDetails() {
 
   useEffect(() => {
     if (!id) return;
+    const p = { period: activePeriod };
     api
-      .get<Percentiles>(`/api/v1/services/${id}/latency-percentiles`, { params: { period: activePeriod } })
+      .get<Percentiles>(`/api/v1/services/${id}/latency-percentiles`, { params: p })
       .then((r) => setPercentiles(r.data))
+      .catch(() => {});
+    api
+      .get<Reliability>(`/api/v1/services/${id}/reliability`, { params: p })
+      .then((r) => setReliability(r.data))
       .catch(() => {});
   }, [id, activePeriod]);
 
@@ -885,6 +907,50 @@ export default function ServiceDetails() {
                     based on {percentiles.count} checks
                   </p>
                 )}
+              </div>
+            )}
+
+            {reliability && reliability.incidents > 0 && (
+              <div className="mt-4 pt-3 border-t border-neutral-medium">
+                <p className="text-xs font-medium text-secondary-light uppercase tracking-wide mb-2">
+                  Reliability ({activePeriod})
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {
+                        label: "MTTR",
+                        hint: "Mean time to recovery",
+                        value: reliability.mttr_minutes !== null
+                          ? formatDuration(reliability.mttr_minutes)
+                          : "—",
+                      },
+                      {
+                        label: "MTBF",
+                        hint: "Mean time between failures",
+                        value: reliability.mtbf_hours !== null
+                          ? formatDuration(reliability.mtbf_hours * 60)
+                          : "—",
+                      },
+                    ]
+                  ).map(({ label, hint, value }) => (
+                    <div
+                      key={label}
+                      className="flex flex-col items-center py-2 px-1 rounded-lg bg-neutral-light"
+                      title={hint}
+                    >
+                      <span className="text-[10px] font-semibold text-secondary-light uppercase tracking-widest">
+                        {label}
+                      </span>
+                      <span className="text-sm font-semibold text-secondary mt-0.5">
+                        {value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-secondary-light mt-1.5 text-right">
+                  {reliability.incidents} incident{reliability.incidents !== 1 ? "s" : ""}
+                </p>
               </div>
             )}
           </div>

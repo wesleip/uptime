@@ -15,6 +15,7 @@ interface Service {
   ssl_alert_threshold?: number;
   slack_webhook_url?: string | null;
   discord_webhook_url?: string | null;
+  notes?: string | null;
 }
 
 interface Props {
@@ -71,6 +72,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [sslAlertThreshold, setSslAlertThreshold] = useState("30");
   const [slackUrl, setSlackUrl] = useState("");
   const [discordUrl, setDiscordUrl] = useState("");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -85,12 +87,14 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSslAlertThreshold(String(service.ssl_alert_threshold ?? 30));
       setSlackUrl(service.slack_webhook_url || "");
       setDiscordUrl(service.discord_webhook_url || "");
+      setNotes(service.notes || "");
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setMonitorType("HTTP"); setTcpPort("");
       setDnsRecordType("A"); setDnsExpectedIp("");
       setSslAlertThreshold("30");
       setSlackUrl(""); setDiscordUrl("");
+      setNotes("");
     }
     setError("");
   }, [service, isOpen]);
@@ -120,6 +124,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       ssl_alert_threshold: Number(sslAlertThreshold) || 30,
       slack_webhook_url: slackUrl.trim() || null,
       discord_webhook_url: discordUrl.trim() || null,
+      notes: notes.trim() || null,
     };
     onSave(isEdit && service?.id ? { ...payload, id: service.id } : payload, isEdit);
     onClose();
@@ -245,6 +250,18 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
             <input value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
               placeholder="api, production, payment"
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">Notes <span className="opacity-60">(optional context)</span></label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              placeholder="Responsible team, dependencies, runbook link…"
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 resize-none"
+            />
           </div>
 
           {/* Notifications override */}

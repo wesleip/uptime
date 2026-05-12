@@ -18,6 +18,7 @@ from uptime_api.database.models import (
     UserORM,
 )
 from uptime_api.schemas.services import (
+    BulkConfigSchema,
     IncidentCreate,
     IncidentPublic,
     IncidentUpdateCreate,
@@ -88,6 +89,7 @@ def _to_public(
         ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
+        notes=s.notes,
     )
 
 
@@ -127,6 +129,7 @@ async def create_service(
         ssl_alert_threshold=service.ssl_alert_threshold,
         slack_webhook_url=service.slack_webhook_url,
         discord_webhook_url=service.discord_webhook_url,
+        notes=service.notes,
         created_by=current_user.id,
     )
     db.add(new_service)
@@ -288,7 +291,7 @@ async def update_service(
 
     _tracked = ["name", "url", "tags", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
-                "slack_webhook_url", "discord_webhook_url"]
+                "slack_webhook_url", "discord_webhook_url", "notes"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
     s.name = service_data.name
@@ -301,6 +304,7 @@ async def update_service(
     s.ssl_alert_threshold = service_data.ssl_alert_threshold
     s.slack_webhook_url = service_data.slack_webhook_url
     s.discord_webhook_url = service_data.discord_webhook_url
+    s.notes = service_data.notes
 
     new_vals = {f: getattr(s, f) for f in _tracked}
     diff = {k: {"from": old_vals[k], "to": new_vals[k]}

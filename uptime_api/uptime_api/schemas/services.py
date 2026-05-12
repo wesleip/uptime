@@ -16,6 +16,7 @@ class ServiceSchema(BaseModel):
     ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class ServicePublicSchema(BaseModel):
@@ -40,6 +41,7 @@ class ServicePublicSchema(BaseModel):
     ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class ServiceListPublicSchema(BaseModel):
@@ -65,6 +67,15 @@ class ServiceConfigSchema(BaseModel):
         if up is not None and deg is not None and deg <= up:
             raise ValueError("degraded_latency must be greater than up_latency")
         return self
+
+
+class BulkConfigSchema(BaseModel):
+    ids: List[int]
+    check_interval: Optional[int] = None
+    timeout: Optional[int] = None
+    max_retries: Optional[int] = None
+    up_latency: Optional[int] = None
+    degraded_latency: Optional[int] = None
 
 
 class MaintenanceWindowCreate(BaseModel):

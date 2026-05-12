@@ -134,6 +134,7 @@ interface Service {
   dns_record_type?: string;
   dns_expected_ip?: string | null;
   ssl_alert_threshold?: number;
+  notes?: string | null;
 }
 
 interface Incident {
@@ -621,6 +622,10 @@ export default function ServiceDetails() {
                 </div>
               )}
 
+              {service.notes && (
+                <p className="mt-2 text-sm text-secondary-light whitespace-pre-wrap">{service.notes}</p>
+              )}
+
               {isPaused && (
                 <span className="inline-block mt-2 px-2 py-1 text-xs rounded-md bg-warning/10 text-warning">
                   Monitoring paused
@@ -683,6 +688,16 @@ export default function ServiceDetails() {
                   />
                 </div>
               )}
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Notes <span className="opacity-60">(optional context)</span></label>
+                <textarea
+                  value={form?.notes || ""}
+                  onChange={(e) => setForm((p) => p ? { ...p, notes: e.target.value || null } : p)}
+                  rows={3}
+                  placeholder="Responsible team, dependencies, runbook link…"
+                  className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm resize-none"
+                />
+              </div>
             </div>
           )}
         </div>

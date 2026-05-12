@@ -84,6 +84,8 @@ class ServiceORM(Base):
     dns_expected_ip: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # SSL alert threshold
     ssl_alert_threshold: Mapped[int] = mapped_column(Integer, default=30)
+    # Free-form notes/context for operators
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
 class CheckORM(Base):

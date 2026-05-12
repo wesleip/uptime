@@ -20,6 +20,9 @@ import { useTheme } from "../../contexts/ThemeContext";
 import {
   LineChart,
   Line,
+  BarChart,
+  Bar,
+  Cell,
   XAxis,
   YAxis,
   Tooltip,
@@ -557,6 +560,44 @@ export default function ServiceDetails() {
         latency: m.latency ?? 0,
       }));
 
+  const histogramData = useMemo(() => {
+    const values = metrics
+      .map((m) => m.latency)
+      .filter((v): v is number => v != null && v >= 0);
+    if (values.length < 2) return [];
+
+    const upThreshold = config?.effective.up_latency ?? 200;
+    const degradedThreshold = config?.effective.degraded_latency ?? 800;
+
+    // Use 99th-percentile as ceiling to avoid outliers stretching buckets
+    const sorted = [...values].sort((a, b) => a - b);
+    const p99idx = Math.min(Math.floor(sorted.length * 0.99), sorted.length - 1);
+    const ceiling = sorted[p99idx] || sorted[sorted.length - 1];
+
+    const N = 8;
+    const step = ceiling / N || 1;
+
+    const buckets = Array.from({ length: N }, (_, i) => {
+      const lo = i * step;
+      const hi = (i + 1) * step;
+      const mid = (lo + hi) / 2;
+      const label = lo < 1000
+        ? `${Math.round(lo)}–${Math.round(hi)}`
+        : `${(lo / 1000).toFixed(1)}–${(hi / 1000).toFixed(1)}s`;
+      const color =
+        mid <= upThreshold ? "#22c55e" :
+        mid <= degradedThreshold ? "#f59e0b" : "#ef4444";
+      return { label, lo, hi, count: 0, color };
+    });
+
+    for (const v of values) {
+      const idx = Math.min(Math.floor(v / step), N - 1);
+      buckets[idx].count++;
+    }
+
+    return buckets;
+  }, [metrics, config]);
+
   const latency = service?.latency != null ? `${service.latency}ms` : "—";
 
   const lastCheck = service?.lastCheck
@@ -850,6 +891,62 @@ export default function ServiceDetails() {
               />
               <Line type="monotone" dataKey="latency" stroke="#22c55e" strokeWidth={2} dot={false} />
             </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* RESPONSE TIME HISTOGRAM */}
+      {!isPaused && histogramData.length > 0 && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-md text-secondary">Response time distribution</p>
+            <div className="flex items-center gap-3 text-[10px] text-secondary-light">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-sm bg-success inline-block" />
+                UP zone
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-sm bg-warning inline-block" />
+                DEGRADED
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-sm bg-error inline-block" />
+                DOWN zone
+              </span>
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={histogramData} barCategoryGap="10%">
+              <XAxis
+                dataKey="label"
+                tick={{ fill: dark ? "#94a3b8" : "#64748b", fontSize: 10 }}
+                interval={0}
+                angle={-30}
+                textAnchor="end"
+                height={44}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fill: dark ? "#94a3b8" : "#64748b", fontSize: 11 }}
+                width={28}
+              />
+              <Tooltip
+                cursor={{ fill: dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)" }}
+                contentStyle={{
+                  backgroundColor: dark ? "#1e293b" : "#ffffff",
+                  border: `1px solid ${dark ? "#334155" : "#e2e8f0"}`,
+                  borderRadius: "8px",
+                  color: dark ? "#e2e8f0" : "#0f172a",
+                  fontSize: "12px",
+                }}
+                formatter={(value) => [`${value} checks`, "Count"]}
+              />
+              <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                {histogramData.map((entry, i) => (
+                  <Cell key={i} fill={entry.color} fillOpacity={0.85} />
+                ))}
+              </Bar>
+            </BarChart>
           </ResponsiveContainer>
         </div>
       )}

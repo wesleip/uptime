@@ -40,7 +40,6 @@ export default function Login() {
 
     try {
       const res = await api.post("/api/v1/auth/login", { email, password });
-      localStorage.setItem("access_token", res.data.access_token);
       localStorage.setItem("currentUser", JSON.stringify(res.data.user));
       reloadTheme();
       navigate(res.data.user.must_change_password ? "/change-password" : "/dashboard");

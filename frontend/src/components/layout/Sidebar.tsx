@@ -93,8 +93,9 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
     return location.pathname === prefix;
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     localStorage.setItem("theme", dark ? "dark" : "light");
+    try { await api.post("/api/v1/auth/logout"); } catch { /* ignore */ }
     localStorage.removeItem("currentUser");
     reloadTheme();
     navigate("/");

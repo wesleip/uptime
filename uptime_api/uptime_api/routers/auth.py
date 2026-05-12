@@ -1,5 +1,7 @@
+import os
+
 import bcrypt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +11,20 @@ from uptime_api.auth.jwt import create_access_token
 from uptime_api.database.models import UserORM
 
 router = APIRouter()
+
+_COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+_COOKIE_MAX_AGE = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480")) * 60
+
+
+def _set_auth_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="strict",
+        max_age=_COOKIE_MAX_AGE,
+    )
 
 
 class LoginRequest(BaseModel):
@@ -35,7 +51,7 @@ def _user_dict(user: UserORM) -> dict:
 
 
 @router.post("/login")
-async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(data: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(UserORM).where(UserORM.email == data.email))
     user = result.scalar_one_or_none()
     if user is None or not bcrypt.checkpw(
@@ -43,7 +59,14 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     ):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = create_access_token(user.id)
-    return {"access_token": token, "token_type": "bearer", "user": _user_dict(user)}
+    _set_auth_cookie(response, token)
+    return {"user": _user_dict(user)}
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(key="access_token", samesite="strict")
+    return {"ok": True}
 
 
 @router.get("/setup-status")

@@ -22,6 +22,8 @@ interface Service {
   ssl_expires_at?: string | null;
   monitor_type?: MonitorType | null;
   sla_target?: number | null;
+  group_name?: string | null;
+  group_color?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -127,6 +129,14 @@ export default function ServiceCard({
         {service.monitor_type && service.monitor_type !== "HTTP" && (
           <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
             {monitorTypeLabel[service.monitor_type]}
+          </span>
+        )}
+        {service.group_name && (
+          <span
+            className="px-1.5 py-0.5 rounded text-xs font-medium text-white/90"
+            style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+          >
+            {service.group_name}
           </span>
         )}
         <SslBadge ssl_expires_at={service.ssl_expires_at} />

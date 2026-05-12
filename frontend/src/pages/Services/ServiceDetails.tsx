@@ -121,6 +121,12 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
 type SaveState = "idle" | "saving" | "saved" | "error";
 type UptimePeriod = "24h" | "7d" | "30d" | "all";
 
+interface ServiceGroup {
+  id: number;
+  name: string;
+  color: string;
+}
+
 interface Service {
   id: number;
   name: string;
@@ -129,6 +135,9 @@ interface Service {
   latency?: number | null;
   lastCheck?: string | null;
   tags?: string[];
+  group_id?: number | null;
+  group_name?: string | null;
+  group_color?: string | null;
   ssl_expires_at?: string | null;
   domain_expires_at?: string | null;
   monitor_type?: string | null;
@@ -255,6 +264,7 @@ export default function ServiceDetails() {
   const [isEditing, setIsEditing] = useState(false);
   const isEditingRef = useRef(false);
   const [loading, setLoading] = useState(true);
+  const [groups, setGroups] = useState<ServiceGroup[]>([]);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -320,6 +330,10 @@ export default function ServiceDetails() {
       console.error("Erro ao carregar dados:", error);
     }
   }, [id]);
+
+  useEffect(() => {
+    api.get("/api/v1/groups/").then((r) => setGroups(r.data)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -692,9 +706,17 @@ export default function ServiceDetails() {
               <h1 className="text-xl font-semibold text-secondary">{service.name}</h1>
               <p className="text-sm text-secondary-light">{service.url}</p>
 
-              {service.tags && service.tags.length > 0 && (
+              {(service.group_name || (service.tags && service.tags.length > 0)) && (
                 <div className="flex flex-wrap gap-1 mt-2">
-                  {service.tags.map((tag) => (
+                  {service.group_name && (
+                    <span
+                      className="px-2 py-0.5 rounded text-xs font-medium text-white/90"
+                      style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+                    >
+                      {service.group_name}
+                    </span>
+                  )}
+                  {service.tags && service.tags.map((tag) => (
                     <span key={tag} className="px-2 py-0.5 rounded text-xs bg-primary/10 text-primary">
                       {tag}
                     </span>
@@ -728,6 +750,23 @@ export default function ServiceDetails() {
                 tags={form?.tags ?? []}
                 onChange={(tags) => setForm((p) => (p ? { ...p, tags } : p))}
               />
+              {groups.length > 0 && (
+                <div>
+                  <label className="text-xs text-secondary-light mb-1 block">Group</label>
+                  <select
+                    value={form?.group_id ?? ""}
+                    onChange={(e) =>
+                      setForm((p) => p ? { ...p, group_id: e.target.value ? Number(e.target.value) : null } : p)
+                    }
+                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                  >
+                    <option value="">— No group —</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {form?.url?.startsWith("https://") && (
                 <div>
                   <label className="text-xs text-secondary-light mb-1 block">

@@ -12,6 +12,7 @@ from uptime_api.database.models import (
     EventORM,
     IncidentORM,
     MaintenanceWindowORM,
+    ServiceGroupORM,
     ServiceORM,
     SettingsORM,
     StatusPageORM,
@@ -66,6 +67,8 @@ def _to_public(
     s: ServiceORM,
     creator_username: Optional[str] = None,
     creator_area: Optional[str] = None,
+    group_name: Optional[str] = None,
+    group_color: Optional[str] = None,
 ) -> ServicePublicSchema:
     return ServicePublicSchema(
         id=s.id,
@@ -76,6 +79,9 @@ def _to_public(
         lastCheck=s.last_check,
         paused=s.paused,
         tags=s.tags or [],
+        group_id=s.group_id,
+        group_name=group_name,
+        group_color=group_color,
         method=s.method,
         monitor_type=s.monitor_type or "HTTP",
         tcp_port=s.tcp_port,
@@ -123,6 +129,7 @@ async def create_service(
         name=service.name,
         url=service.url,
         tags=service.tags,
+        group_id=service.group_id,
         monitor_type=service.monitor_type,
         tcp_port=service.tcp_port,
         dns_record_type=service.dns_record_type,
@@ -153,6 +160,7 @@ async def create_service(
 )
 async def list_services(
     tag: Optional[str] = Query(None),
+    group_id: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(get_current_user),
 ):
@@ -160,6 +168,8 @@ async def list_services(
     services = result.scalars().all()
     if tag:
         services = [s for s in services if tag in (s.tags or [])]
+    if group_id is not None:
+        services = [s for s in services if s.group_id == group_id]
 
     creator_ids = {s.created_by for s in services if s.created_by is not None}
     usernames: dict[int, str] = {}
@@ -170,9 +180,24 @@ async def list_services(
             usernames[u.id] = u.username
             areas[u.id] = u.area
 
+    group_ids = {s.group_id for s in services if s.group_id is not None}
+    group_names: dict[int, str] = {}
+    group_colors: dict[int, str] = {}
+    if group_ids:
+        g_result = await db.execute(select(ServiceGroupORM).where(ServiceGroupORM.id.in_(group_ids)))
+        for g in g_result.scalars().all():
+            group_names[g.id] = g.name
+            group_colors[g.id] = g.color
+
     return {
         "services": [
-            _to_public(s, usernames.get(s.created_by), areas.get(s.created_by))
+            _to_public(
+                s,
+                usernames.get(s.created_by),
+                areas.get(s.created_by),
+                group_names.get(s.group_id) if s.group_id else None,
+                group_colors.get(s.group_id) if s.group_id else None,
+            )
             for s in services
         ]
     }
@@ -291,7 +316,7 @@ async def update_service(
     if current_user.role != "admin" and s.created_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
 
-    _tracked = ["name", "url", "tags", "monitor_type", "tcp_port",
+    _tracked = ["name", "url", "tags", "group_id", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
                 "slack_webhook_url", "discord_webhook_url", "notes", "sla_target"]
     old_vals = {f: getattr(s, f) for f in _tracked}
@@ -299,6 +324,7 @@ async def update_service(
     s.name = service_data.name
     s.url = service_data.url
     s.tags = service_data.tags
+    s.group_id = service_data.group_id
     s.monitor_type = service_data.monitor_type
     s.tcp_port = service_data.tcp_port
     s.dns_record_type = service_data.dns_record_type

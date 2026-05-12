@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
+import api from "../../services/api";
 
 type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET" | "DNS";
+
+interface ServiceGroup {
+  id: number;
+  name: string;
+  color: string;
+}
 
 interface Service {
   id?: number;
@@ -8,6 +15,7 @@ interface Service {
   url: string;
   status?: string;
   tags?: string[];
+  group_id?: number | null;
   monitor_type?: MonitorType;
   tcp_port?: number | null;
   dns_record_type?: string;
@@ -66,6 +74,8 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [groupId, setGroupId] = useState<number | null>(null);
+  const [groups, setGroups] = useState<ServiceGroup[]>([]);
   const [monitorType, setMonitorType] = useState<MonitorType>("HTTP");
   const [tcpPort, setTcpPort] = useState("");
   const [dnsRecordType, setDnsRecordType] = useState("A");
@@ -78,10 +88,17 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (isOpen) {
+      api.get("/api/v1/groups/").then((r) => setGroups(r.data)).catch(() => {});
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
     if (service) {
       setName(service.name);
       setUrl(service.url);
       setTagsInput((service.tags || []).join(", "));
+      setGroupId(service.group_id ?? null);
       setMonitorType(service.monitor_type || "HTTP");
       setTcpPort(service.tcp_port ? String(service.tcp_port) : "");
       setDnsRecordType(service.dns_record_type || "A");
@@ -93,6 +110,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSlaTarget(service.sla_target != null ? String(service.sla_target) : "");
     } else {
       setName(""); setUrl(""); setTagsInput("");
+      setGroupId(null);
       setMonitorType("HTTP"); setTcpPort("");
       setDnsRecordType("A"); setDnsExpectedIp("");
       setSslAlertThreshold("30");
@@ -120,6 +138,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
     const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
     const payload: Service = {
       name: name.trim(), url: url.trim(), tags,
+      group_id: groupId,
       monitor_type: monitorType,
       tcp_port: tcpPort ? Number(tcpPort) : null,
       dns_record_type: dnsRecordType,
@@ -245,6 +264,23 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
                 onChange={(e) => setSslAlertThreshold(e.target.value)}
                 className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
               />
+            </div>
+          )}
+
+          {/* Group */}
+          {groups.length > 0 && (
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">Group</label>
+              <select
+                value={groupId ?? ""}
+                onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)}
+                className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40"
+              >
+                <option value="">— No group —</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
             </div>
           )}
 

@@ -13,12 +13,14 @@ import {
   IconStar,
   IconStarFilled,
   IconSettings,
+  IconFolders,
 } from "@tabler/icons-react";
 import { useFavorites } from "../../hooks/useFavorites";
 import toast from "react-hot-toast";
 import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
 import BulkConfigModal from "./BulkConfigModal";
+import ManageGroupsModal, { type ServiceGroup } from "../../components/services/ManageGroupsModal";
 import api from "../../services/api";
 
 // ─────────────────────────────────────────────────────────────────
@@ -61,6 +63,9 @@ interface Service {
   tags?: string[];
   ssl_expires_at?: string | null;
   sla_target?: number | null;
+  group_id?: number | null;
+  group_name?: string | null;
+  group_color?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -77,6 +82,9 @@ export default function ListServices() {
   const [services, setServices]     = useState<Service[]>([]);
   const [loading, setLoading]       = useState(true);
   const [activeTag, setActiveTag]   = useState<string | null>(null);
+  const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
+  const [groups, setGroups]         = useState<ServiceGroup[]>([]);
+  const [manageGroupsOpen, setManageGroupsOpen] = useState(false);
   const [viewMode, setViewMode]     = useState<"grid" | "list">("grid");
   const [search, setSearch]         = useState("");
   const [page, setPage]             = useState(1);
@@ -90,6 +98,15 @@ export default function ListServices() {
   const [bulkConfigOpen, setBulkConfigOpen] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchGroups = useCallback(async () => {
+    try {
+      const res = await api.get("/api/v1/groups/");
+      setGroups(res.data);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const fetchServices = useCallback(async () => {
     try {
@@ -111,6 +128,7 @@ export default function ListServices() {
   }
 
   useEffect(() => {
+    fetchGroups();
     fetchServices();
     startPolling();
     function onVisibility() {
@@ -119,7 +137,7 @@ export default function ListServices() {
     }
     document.addEventListener("visibilitychange", onVisibility);
     return () => { stopPolling(); document.removeEventListener("visibilitychange", onVisibility); };
-  }, [fetchServices]);
+  }, [fetchServices, fetchGroups]);
 
   const { favorites, toggle: toggleFavorite } = useFavorites();
 
@@ -127,6 +145,7 @@ export default function ListServices() {
 
   const filtered = useMemo(() => {
     const f = services
+      .filter((s) => !activeGroupId || s.group_id === activeGroupId)
       .filter((s) => !activeTag || s.tags?.includes(activeTag))
       .filter((s) =>
         !search ||
@@ -138,15 +157,15 @@ export default function ListServices() {
       const bf = favorites.has(b.id) ? 0 : 1;
       return af - bf;
     });
-  }, [services, activeTag, search, favorites]);
+  }, [services, activeGroupId, activeTag, search, favorites]);
 
   const totalPages  = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginated   = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  useEffect(() => { setPage(1); }, [activeTag, search]);
+  useEffect(() => { setPage(1); }, [activeGroupId, activeTag, search]);
   // Clear selection when filters change
-  useEffect(() => { setSelected(new Set()); }, [activeTag, search, page]);
+  useEffect(() => { setSelected(new Set()); }, [activeGroupId, activeTag, search, page]);
 
   function openCreate() { setSelectedService(null); setIsModalOpen(true); }
 
@@ -271,6 +290,14 @@ export default function ListServices() {
             </button>
           </div>
           <button
+            onClick={() => setManageGroupsOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-neutral-medium text-secondary hover:bg-neutral-light transition-colors"
+            title="Manage groups"
+          >
+            <IconFolders size={15} stroke={1.5} />
+            Groups
+          </button>
+          <button
             onClick={openCreate}
             className="px-4 py-2 text-sm bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors"
           >
@@ -279,33 +306,60 @@ export default function ListServices() {
         </div>
       </div>
 
-      {/* SEARCH + TAG FILTER */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <IconSearch size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-light" />
-          <input
-            type="search"
-            placeholder="Search by name or URL..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
-          />
+      {/* SEARCH + FILTERS */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <IconSearch size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-light" />
+            <input
+              type="search"
+              placeholder="Search by name or URL..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+            />
+          </div>
+          {allTags.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => setActiveTag(null)}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === null ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+              >
+                All
+              </button>
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === tag ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {allTags.length > 0 && (
+        {groups.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setActiveTag(null)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === null ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+              onClick={() => setActiveGroupId(null)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeGroupId === null ? "bg-secondary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
             >
-              All
+              All groups
             </button>
-            {allTags.map((tag) => (
+            {groups.map((g) => (
               <button
-                key={tag}
-                onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeTag === tag ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+                key={g.id}
+                onClick={() => setActiveGroupId(activeGroupId === g.id ? null : g.id)}
+                className="px-3 py-1 rounded-full text-xs font-medium transition-colors text-white/90"
+                style={{
+                  backgroundColor: activeGroupId === g.id ? g.color : undefined,
+                  color: activeGroupId === g.id ? "white" : undefined,
+                  border: `1.5px solid ${g.color}`,
+                  ...(activeGroupId !== g.id ? { color: g.color, backgroundColor: "transparent" } : {}),
+                }}
               >
-                {tag}
+                {g.name}
               </button>
             ))}
           </div>
@@ -462,6 +516,12 @@ export default function ListServices() {
         onClose={() => setBulkConfigOpen(false)}
         onApply={batchConfig}
       />
+
+      <ManageGroupsModal
+        isOpen={manageGroupsOpen}
+        onClose={() => setManageGroupsOpen(false)}
+        onGroupsChanged={() => { fetchGroups(); fetchServices(); }}
+      />
     </div>
   );
 }
@@ -548,12 +608,20 @@ function ServiceList({
               <div className="min-w-0">
                 <p className="text-sm font-medium text-secondary truncate">{service.name}</p>
                 <p className="text-xs text-secondary-light truncate">{service.url}</p>
-                {service.tags && service.tags.length > 0 && (
+                {(service.group_name || (service.tags && service.tags.length > 0) || showSsl || service.sla_target != null) && (
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {service.tags.slice(0, 3).map((tag) => (
+                    {service.group_name && (
+                      <span
+                        className="px-1.5 py-0.5 rounded text-xs font-medium text-white/90"
+                        style={{ backgroundColor: service.group_color ?? "#6366f1" }}
+                      >
+                        {service.group_name}
+                      </span>
+                    )}
+                    {service.tags && service.tags.slice(0, 3).map((tag) => (
                       <span key={tag} className="px-1.5 py-0.5 rounded text-xs bg-primary/10 text-primary">{tag}</span>
                     ))}
-                    {service.tags.length > 3 && (
+                    {service.tags && service.tags.length > 3 && (
                       <span className="text-xs text-secondary-light">+{service.tags.length - 3}</span>
                     )}
                     {showSsl && (

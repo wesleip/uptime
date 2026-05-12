@@ -31,6 +31,15 @@ class UserORM(Base):
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ServiceGroupORM(Base):
+    __tablename__ = "service_groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    color: Mapped[str] = mapped_column(String(20), default="#6366f1")
+
+
 class ServiceORM(Base):
     __tablename__ = "services"
 
@@ -88,6 +97,12 @@ class ServiceORM(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # SLA target percentage (e.g. 99.9)
     sla_target: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Group/folder
+    group_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("service_groups.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
 
 class CheckORM(Base):

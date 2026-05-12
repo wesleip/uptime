@@ -9,6 +9,7 @@ class ServiceSchema(BaseModel):
     name: str
     url: str
     tags: List[str] = []
+    group_id: Optional[int] = None
     monitor_type: MonitorType = "HTTP"
     tcp_port: Optional[int] = None
     dns_record_type: str = "A"
@@ -29,6 +30,9 @@ class ServicePublicSchema(BaseModel):
     lastCheck: Optional[datetime] = None
     paused: bool = False
     tags: List[str] = []
+    group_id: Optional[int] = None
+    group_name: Optional[str] = None
+    group_color: Optional[str] = None
     method: str = "GET"
     monitor_type: str = "HTTP"
     tcp_port: Optional[int] = None

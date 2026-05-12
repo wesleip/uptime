@@ -16,6 +16,7 @@ interface Service {
   status?: string;
   tags?: string[];
   group_id?: number | null;
+  depends_on?: number | null;
   monitor_type?: MonitorType;
   tcp_port?: number | null;
   dns_record_type?: string;
@@ -25,6 +26,11 @@ interface Service {
   discord_webhook_url?: string | null;
   notes?: string | null;
   sla_target?: number | null;
+}
+
+interface ServiceOption {
+  id: number;
+  name: string;
 }
 
 interface Props {
@@ -76,6 +82,8 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [tagsInput, setTagsInput] = useState("");
   const [groupId, setGroupId] = useState<number | null>(null);
   const [groups, setGroups] = useState<ServiceGroup[]>([]);
+  const [dependsOn, setDependsOn] = useState<number | null>(null);
+  const [allServices, setAllServices] = useState<ServiceOption[]>([]);
   const [monitorType, setMonitorType] = useState<MonitorType>("HTTP");
   const [tcpPort, setTcpPort] = useState("");
   const [dnsRecordType, setDnsRecordType] = useState("A");
@@ -90,6 +98,10 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   useEffect(() => {
     if (isOpen) {
       api.get("/api/v1/groups/").then((r) => setGroups(r.data)).catch(() => {});
+      api.get("/api/v1/services/").then((r) => {
+        const svcs: ServiceOption[] = (r.data.services as any[]).map((s: any) => ({ id: s.id, name: s.name }));
+        setAllServices(svcs);
+      }).catch(() => {});
     }
   }, [isOpen]);
 
@@ -99,6 +111,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setUrl(service.url);
       setTagsInput((service.tags || []).join(", "));
       setGroupId(service.group_id ?? null);
+      setDependsOn(service.depends_on ?? null);
       setMonitorType(service.monitor_type || "HTTP");
       setTcpPort(service.tcp_port ? String(service.tcp_port) : "");
       setDnsRecordType(service.dns_record_type || "A");
@@ -111,6 +124,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setGroupId(null);
+      setDependsOn(null);
       setMonitorType("HTTP"); setTcpPort("");
       setDnsRecordType("A"); setDnsExpectedIp("");
       setSslAlertThreshold("30");
@@ -139,6 +153,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
     const payload: Service = {
       name: name.trim(), url: url.trim(), tags,
       group_id: groupId,
+      depends_on: dependsOn,
       monitor_type: monitorType,
       tcp_port: tcpPort ? Number(tcpPort) : null,
       dns_record_type: dnsRecordType,
@@ -279,6 +294,23 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
                 <option value="">— No group —</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Depends on */}
+          {allServices.filter((s) => s.id !== service?.id).length > 0 && (
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">Depends on</label>
+              <select
+                value={dependsOn ?? ""}
+                onChange={(e) => setDependsOn(e.target.value ? Number(e.target.value) : null)}
+                className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40"
+              >
+                <option value="">— None —</option>
+                {allServices.filter((s) => s.id !== service?.id).map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
             </div>

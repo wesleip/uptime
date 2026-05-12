@@ -69,6 +69,8 @@ def _to_public(
     creator_area: Optional[str] = None,
     group_name: Optional[str] = None,
     group_color: Optional[str] = None,
+    depends_on_name: Optional[str] = None,
+    is_affected: bool = False,
 ) -> ServicePublicSchema:
     return ServicePublicSchema(
         id=s.id,
@@ -97,6 +99,9 @@ def _to_public(
         discord_webhook_url=s.discord_webhook_url,
         notes=s.notes,
         sla_target=s.sla_target,
+        depends_on=s.depends_on,
+        depends_on_name=depends_on_name,
+        is_affected=is_affected,
     )
 
 
@@ -130,6 +135,7 @@ async def create_service(
         url=service.url,
         tags=service.tags,
         group_id=service.group_id,
+        depends_on=service.depends_on,
         monitor_type=service.monitor_type,
         tcp_port=service.tcp_port,
         dns_record_type=service.dns_record_type,
@@ -189,6 +195,21 @@ async def list_services(
             group_names[g.id] = g.name
             group_colors[g.id] = g.color
 
+    # Build a map of all service statuses/names for dependency resolution
+    all_svc_map: dict[int, ServiceORM] = {s.id: s for s in services}
+    # Also fetch any parent services not in the current filtered list
+    parent_ids = {s.depends_on for s in services if s.depends_on and s.depends_on not in all_svc_map}
+    if parent_ids:
+        p_result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(parent_ids)))
+        for p in p_result.scalars().all():
+            all_svc_map[p.id] = p
+
+    def _affected(s: ServiceORM) -> bool:
+        if not s.depends_on:
+            return False
+        parent = all_svc_map.get(s.depends_on)
+        return parent is not None and parent.status in ("DOWN", "DEGRADED")
+
     return {
         "services": [
             _to_public(
@@ -197,6 +218,8 @@ async def list_services(
                 areas.get(s.created_by),
                 group_names.get(s.group_id) if s.group_id else None,
                 group_colors.get(s.group_id) if s.group_id else None,
+                depends_on_name=all_svc_map[s.depends_on].name if s.depends_on and s.depends_on in all_svc_map else None,
+                is_affected=_affected(s),
             )
             for s in services
         ]
@@ -295,6 +318,17 @@ async def delete_status_page_route(
     await db.commit()
 
 
+@router.get("/{service_id}/dependents")
+async def get_dependents(
+    service_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    result = await db.execute(select(ServiceORM).where(ServiceORM.depends_on == service_id))
+    deps = result.scalars().all()
+    return {"dependents": [{"id": d.id, "name": d.name, "status": d.status, "url": d.url} for d in deps]}
+
+
 @router.get("/{service_id}", response_model=ServicePublicSchema)
 async def get_service(
     service_id: int,
@@ -307,7 +341,17 @@ async def get_service(
         u_result = await db.execute(select(UserORM).where(UserORM.id == s.created_by))
         u = u_result.scalar_one_or_none()
         username = u.username if u else None
-    return _to_public(s, username)
+
+    depends_on_name: Optional[str] = None
+    is_affected = False
+    if s.depends_on is not None:
+        p_result = await db.execute(select(ServiceORM).where(ServiceORM.id == s.depends_on))
+        parent = p_result.scalar_one_or_none()
+        if parent:
+            depends_on_name = parent.name
+            is_affected = parent.status in ("DOWN", "DEGRADED")
+
+    return _to_public(s, username, depends_on_name=depends_on_name, is_affected=is_affected)
 
 
 # =========================================================
@@ -324,7 +368,11 @@ async def update_service(
     if current_user.role != "admin" and s.created_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
 
-    _tracked = ["name", "url", "tags", "group_id", "monitor_type", "tcp_port",
+    # prevent self-dependency
+    if service_data.depends_on is not None and service_data.depends_on == s.id:
+        raise HTTPException(status_code=400, detail="A service cannot depend on itself")
+
+    _tracked = ["name", "url", "tags", "group_id", "depends_on", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
                 "slack_webhook_url", "discord_webhook_url", "notes", "sla_target"]
     old_vals = {f: getattr(s, f) for f in _tracked}
@@ -333,6 +381,7 @@ async def update_service(
     s.url = service_data.url
     s.tags = service_data.tags
     s.group_id = service_data.group_id
+    s.depends_on = service_data.depends_on
     s.monitor_type = service_data.monitor_type
     s.tcp_port = service_data.tcp_port
     s.dns_record_type = service_data.dns_record_type

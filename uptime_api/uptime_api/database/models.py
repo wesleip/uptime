@@ -103,6 +103,12 @@ class ServiceORM(Base):
         ForeignKey("service_groups.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Dependency (parent service)
+    depends_on: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("services.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
 
 class CheckORM(Base):

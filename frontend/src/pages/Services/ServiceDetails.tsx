@@ -148,6 +148,21 @@ interface Service {
   ssl_alert_threshold?: number;
   notes?: string | null;
   sla_target?: number | null;
+  depends_on?: number | null;
+  depends_on_name?: string | null;
+  is_affected?: boolean;
+}
+
+interface ServiceOption {
+  id: number;
+  name: string;
+}
+
+interface Dependent {
+  id: number;
+  name: string;
+  status: string;
+  url: string;
 }
 
 interface Incident {
@@ -265,6 +280,8 @@ export default function ServiceDetails() {
   const isEditingRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<ServiceGroup[]>([]);
+  const [dependents, setDependents] = useState<Dependent[]>([]);
+  const [allServices, setAllServices] = useState<ServiceOption[]>([]);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -333,7 +350,17 @@ export default function ServiceDetails() {
 
   useEffect(() => {
     api.get("/api/v1/groups/").then((r) => setGroups(r.data)).catch(() => {});
+    api.get("/api/v1/services/").then((r) => {
+      setAllServices((r.data.services as any[]).map((s: any) => ({ id: s.id, name: s.name })));
+    }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    api.get(`/api/v1/services/${id}/dependents`).then((r) => {
+      setDependents(r.data.dependents || []);
+    }).catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -728,6 +755,11 @@ export default function ServiceDetails() {
                 <p className="mt-2 text-sm text-secondary-light whitespace-pre-wrap">{service.notes}</p>
               )}
 
+              {service.is_affected && (
+                <span className="inline-block mt-2 mr-1 px-2 py-1 text-xs rounded-md bg-orange-500/10 text-orange-500 font-medium">
+                  AFFECTED — parent service is down
+                </span>
+              )}
               {isPaused && (
                 <span className="inline-block mt-2 px-2 py-1 text-xs rounded-md bg-warning/10 text-warning">
                   Monitoring paused
@@ -767,6 +799,24 @@ export default function ServiceDetails() {
                   </select>
                 </div>
               )}
+              {allServices.filter((s) => s.id !== service.id).length > 0 && (
+                <div>
+                  <label className="text-xs text-secondary-light mb-1 block">Depends on</label>
+                  <select
+                    value={form?.depends_on ?? ""}
+                    onChange={(e) =>
+                      setForm((p) => p ? { ...p, depends_on: e.target.value ? Number(e.target.value) : null } : p)
+                    }
+                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                  >
+                    <option value="">— None —</option>
+                    {allServices.filter((s) => s.id !== service.id).map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {form?.url?.startsWith("https://") && (
                 <div>
                   <label className="text-xs text-secondary-light mb-1 block">
@@ -910,6 +960,72 @@ export default function ServiceDetails() {
           )}
         </div>
       </div>
+
+      {/* DEPENDENCIES */}
+      {(service.depends_on_name || dependents.length > 0) && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+          <p className="text-sm font-medium text-secondary mb-3">Dependencies</p>
+          <div className="flex flex-col sm:flex-row items-start gap-4">
+            {/* Parent */}
+            {service.depends_on_name && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-secondary-light mb-1.5 uppercase tracking-wide">Depends on</p>
+                <button
+                  onClick={() => navigate(`/service-details/${service.depends_on}`)}
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-medium hover:bg-surface-hover transition-colors"
+                >
+                  <span className="text-sm font-medium text-secondary truncate">{service.depends_on_name}</span>
+                  {service.is_affected && (
+                    <span className="ml-auto flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-error/10 text-error">DOWN</span>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Arrow connector */}
+            {service.depends_on_name && dependents.length > 0 && (
+              <div className="hidden sm:flex items-center self-center pt-6">
+                <svg className="w-5 h-5 text-secondary-light" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                </svg>
+              </div>
+            )}
+
+            {/* Dependents */}
+            {dependents.length > 0 && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-secondary-light mb-1.5 uppercase tracking-wide">
+                  Depended on by ({dependents.length})
+                </p>
+                <div className="space-y-1.5">
+                  {dependents.map((d) => {
+                    const depCfg = {
+                      UP: "bg-success/10 text-success",
+                      DOWN: "bg-error/10 text-error",
+                      DEGRADED: "bg-warning/10 text-warning",
+                      PAUSED: "bg-neutral-light text-secondary-light",
+                      MAINTENANCE: "bg-blue-500/15 text-blue-500",
+                      AFFECTED: "bg-orange-500/15 text-orange-500",
+                    }[d.status] ?? "bg-neutral-light text-secondary-light";
+                    return (
+                      <button
+                        key={d.id}
+                        onClick={() => navigate(`/service-details/${d.id}`)}
+                        className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-medium hover:bg-surface-hover transition-colors"
+                      >
+                        <span className="text-sm font-medium text-secondary truncate flex-1">{d.name}</span>
+                        <span className={`flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${depCfg}`}>
+                          {d.status}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* LATENCY CHART */}
       {!isPaused && (

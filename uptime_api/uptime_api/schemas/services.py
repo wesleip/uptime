@@ -10,6 +10,7 @@ class ServiceSchema(BaseModel):
     url: str
     tags: List[str] = []
     group_id: Optional[int] = None
+    depends_on: Optional[int] = None
     monitor_type: MonitorType = "HTTP"
     tcp_port: Optional[int] = None
     dns_record_type: str = "A"
@@ -48,6 +49,9 @@ class ServicePublicSchema(BaseModel):
     discord_webhook_url: Optional[str] = None
     notes: Optional[str] = None
     sla_target: Optional[float] = None
+    depends_on: Optional[int] = None
+    depends_on_name: Optional[str] = None
+    is_affected: bool = False
 
 
 class ServiceListPublicSchema(BaseModel):

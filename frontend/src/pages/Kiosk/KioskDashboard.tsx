@@ -19,6 +19,7 @@ interface Service {
   group_id?: number | null;
   group_name?: string | null;
   creator_area?: string | null;
+  is_affected?: boolean;
 }
 
 const STATUS_ORDER: Record<ServiceStatus, number> = {
@@ -291,6 +292,11 @@ function KioskCardLarge({ service }: { service: Service }) {
         <span className={`px-2.5 py-1 rounded-full text-xs font-bold tracking-wide ${cfg.badge} ${cfg.text}`}>
           {cfg.label}
         </span>
+        {service.is_affected && (
+          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-orange-500/15 text-orange-500">
+            AFFECTED
+          </span>
+        )}
         {latency && (
           <span className="px-2 py-1 rounded-full text-xs font-mono bg-neutral-light text-secondary-light tabular-nums">
             {latency}
@@ -337,10 +343,15 @@ function KioskCardCompact({ service }: { service: Service }) {
         <span className={`w-2 h-2 rounded-full flex-shrink-0 ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`} />
         <p className="text-xs font-semibold text-secondary truncate flex-1">{service.name}</p>
       </div>
-      <div className="flex items-center gap-1.5 pl-4">
+      <div className="flex items-center gap-1.5 pl-4 flex-wrap">
         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${cfg.badge} ${cfg.text}`}>
           {cfg.label}
         </span>
+        {service.is_affected && (
+          <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-orange-500/15 text-orange-500">
+            AFFECTED
+          </span>
+        )}
         {latency && (
           <span className="text-[10px] font-mono text-secondary-light tabular-nums">{latency}</span>
         )}

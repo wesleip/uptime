@@ -25,6 +25,9 @@ interface Service {
   sla_target?: number | null;
   group_id?: number | null;
   group_name?: string | null;
+  depends_on?: number | null;
+  depends_on_name?: string | null;
+  is_affected?: boolean;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -130,6 +133,11 @@ export default function ServiceCard({
         {service.monitor_type && service.monitor_type !== "HTTP" && (
           <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
             {monitorTypeLabel[service.monitor_type]}
+          </span>
+        )}
+        {service.is_affected && (
+          <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-orange-500/15 text-orange-500">
+            AFFECTED
           </span>
         )}
         {service.group_name && (

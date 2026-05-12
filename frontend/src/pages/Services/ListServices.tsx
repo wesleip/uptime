@@ -66,6 +66,9 @@ interface Service {
   sla_target?: number | null;
   group_id?: number | null;
   group_name?: string | null;
+  depends_on?: number | null;
+  depends_on_name?: string | null;
+  is_affected?: boolean;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -605,6 +608,11 @@ function ServiceList({
                 <p className="text-xs text-secondary-light truncate">{service.url}</p>
                 {(service.group_name || (service.tags && service.tags.length > 0) || showSsl || service.sla_target != null) && (
                   <div className="flex flex-wrap gap-1 mt-1">
+                    {service.is_affected && (
+                      <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-orange-500/15 text-orange-500">
+                        AFFECTED
+                      </span>
+                    )}
                     {service.group_name && (
                       <span
                         className="px-1.5 py-0.5 rounded text-xs font-medium text-white/90"

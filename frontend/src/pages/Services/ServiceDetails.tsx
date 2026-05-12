@@ -728,163 +728,40 @@ export default function ServiceDetails() {
       {/* HEADER */}
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
-          {!isEditing ? (
-            <>
-              <h1 className="text-xl font-semibold text-secondary">{service.name}</h1>
-              <p className="text-sm text-secondary-light">{service.url}</p>
+          <h1 className="text-xl font-semibold text-secondary">{service.name}</h1>
+          <p className="text-sm text-secondary-light">{service.url}</p>
 
-              {(service.group_name || (service.tags && service.tags.length > 0)) && (
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {service.group_name && (
-                    <span
-                      className="px-2 py-0.5 rounded text-xs font-medium text-white/90"
-                      style={{ backgroundColor: groupColor(service.group_id ?? 0) }}
-                    >
-                      {service.group_name}
-                    </span>
-                  )}
-                  {service.tags && service.tags.map((tag) => (
-                    <span key={tag} className="px-2 py-0.5 rounded text-xs bg-primary/10 text-primary">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {service.notes && (
-                <p className="mt-2 text-sm text-secondary-light whitespace-pre-wrap">{service.notes}</p>
-              )}
-
-              {service.is_affected && (
-                <span className="inline-block mt-2 mr-1 px-2 py-1 text-xs rounded-md bg-orange-500/10 text-orange-500 font-medium">
-                  AFFECTED — parent service is down
+          {(service.group_name || (service.tags && service.tags.length > 0)) && (
+            <div className="flex flex-wrap gap-1 mt-2">
+              {service.group_name && (
+                <span
+                  className="px-2 py-0.5 rounded text-xs font-medium text-white/90"
+                  style={{ backgroundColor: groupColor(service.group_id ?? 0) }}
+                >
+                  {service.group_name}
                 </span>
               )}
-              {isPaused && (
-                <span className="inline-block mt-2 px-2 py-1 text-xs rounded-md bg-warning/10 text-warning">
-                  Monitoring paused
+              {service.tags && service.tags.map((tag) => (
+                <span key={tag} className="px-2 py-0.5 rounded text-xs bg-primary/10 text-primary">
+                  {tag}
                 </span>
-              )}
-            </>
-          ) : (
-            <div className="space-y-2">
-              <input
-                value={form?.name || ""}
-                onChange={(e) => setForm((p) => (p ? { ...p, name: e.target.value } : p))}
-                className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
-              />
-              <input
-                value={form?.url || ""}
-                onChange={(e) => setForm((p) => (p ? { ...p, url: e.target.value } : p))}
-                className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
-              />
-              <TagEditor
-                tags={form?.tags ?? []}
-                onChange={(tags) => setForm((p) => (p ? { ...p, tags } : p))}
-              />
-              {groups.length > 0 && (
-                <div>
-                  <label className="text-xs text-secondary-light mb-1 block">Group</label>
-                  <select
-                    value={form?.group_id ?? ""}
-                    onChange={(e) =>
-                      setForm((p) => p ? { ...p, group_id: e.target.value ? Number(e.target.value) : null } : p)
-                    }
-                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
-                  >
-                    <option value="">— No group —</option>
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>{g.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {allServices.filter((s) => s.id !== service.id).length > 0 && (
-                <div>
-                  <label className="text-xs text-secondary-light mb-1 block">Depends on</label>
-                  <select
-                    value={form?.depends_on ?? ""}
-                    onChange={(e) =>
-                      setForm((p) => p ? { ...p, depends_on: e.target.value ? Number(e.target.value) : null } : p)
-                    }
-                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
-                  >
-                    <option value="">— None —</option>
-                    {allServices.filter((s) => s.id !== service.id).map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {form?.url?.startsWith("https://") && (
-                <div>
-                  <label className="text-xs text-secondary-light mb-1 block">
-                    SSL alert threshold (days before expiry)
-                  </label>
-                  <input
-                    type="number" min={1} max={365}
-                    value={form.ssl_alert_threshold ?? 30}
-                    onChange={(e) => setForm((p) => p ? { ...p, ssl_alert_threshold: Number(e.target.value) || 30 } : p)}
-                    className="w-full p-2 rounded-md bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
-                  />
-                </div>
-              )}
-              {form?.monitor_type === "DNS" && (
-                <div className="space-y-2 pt-1">
-                  <div>
-                    <label className="text-xs text-secondary-light mb-1 block">Record type</label>
-                    <div className="flex gap-1.5">
-                      {["A", "AAAA"].map((rt) => (
-                        <button
-                          key={rt} type="button"
-                          onClick={() => setForm((p) => p ? { ...p, dns_record_type: rt } : p)}
-                          className={`px-3 py-1 text-xs rounded-lg border font-medium transition-colors
-                            ${(form.dns_record_type || "A") === rt
-                              ? "border-primary bg-primary/5 text-primary"
-                              : "border-neutral-medium text-secondary-light hover:bg-neutral-light"}`}
-                        >
-                          {rt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <input
-                    value={form.dns_expected_ip || ""}
-                    onChange={(e) => setForm((p) => p ? { ...p, dns_expected_ip: e.target.value || null } : p)}
-                    placeholder="Expected IP (optional)"
-                    className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
-                  />
-                </div>
-              )}
-              <div>
-                <label className="text-xs text-secondary-light mb-1 block">Notes <span className="opacity-60">(optional context)</span></label>
-                <textarea
-                  value={form?.notes || ""}
-                  onChange={(e) => setForm((p) => p ? { ...p, notes: e.target.value || null } : p)}
-                  rows={3}
-                  placeholder="Responsible team, dependencies, runbook link…"
-                  className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm resize-none"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-secondary-light mb-1 block">
-                  SLA target % <span className="opacity-60">(optional — e.g. 99.9)</span>
-                </label>
-                <input
-                  type="number"
-                  min={0} max={100} step={0.01}
-                  value={form?.sla_target ?? ""}
-                  onChange={(e) =>
-                    setForm((p) =>
-                      p ? { ...p, sla_target: e.target.value !== "" ? Math.min(100, Math.max(0, parseFloat(e.target.value))) : null } : p
-                    )
-                  }
-                  placeholder="99.9"
-                  className="w-full p-2 rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
-                />
-              </div>
+              ))}
             </div>
+          )}
+
+          {service.notes && (
+            <p className="mt-2 text-sm text-secondary-light whitespace-pre-wrap">{service.notes}</p>
+          )}
+
+          {service.is_affected && (
+            <span className="inline-block mt-2 mr-1 px-2 py-1 text-xs rounded-md bg-orange-500/10 text-orange-500 font-medium">
+              AFFECTED — parent service is down
+            </span>
+          )}
+          {isPaused && (
+            <span className="inline-block mt-2 px-2 py-1 text-xs rounded-md bg-warning/10 text-warning">
+              Monitoring paused
+            </span>
           )}
         </div>
 
@@ -926,19 +803,15 @@ export default function ServiceDetails() {
 
           <button
             onClick={() => setIsEditing((p) => !p)}
-            className="p-2 rounded-lg bg-neutral-light border border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium transition-colors"
+            title={isEditing ? "Cancel edit" : "Edit service"}
+            className={`p-2 rounded-lg border transition-colors ${
+              isEditing
+                ? "bg-primary/10 border-primary/30 text-primary"
+                : "bg-neutral-light border-neutral-medium text-secondary-light hover:text-secondary hover:bg-neutral-medium"
+            }`}
           >
-            <Edit />
+            <Edit className="w-5 h-5" />
           </button>
-
-          {isEditing && (
-            <button
-              onClick={handleSave}
-              className="px-3 py-2 text-sm rounded-md bg-primary text-white"
-            >
-              Save
-            </button>
-          )}
 
           {isPaused ? (
             <button onClick={handleResume} className="p-2 rounded-lg bg-success text-white hover:bg-primary-dark transition-colors">
@@ -960,6 +833,171 @@ export default function ServiceDetails() {
           )}
         </div>
       </div>
+
+      {/* EDIT CARD */}
+      {isEditing && form && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-5">
+          <p className="text-sm font-semibold text-secondary mb-4">Edit Service</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+            {/* Name */}
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-secondary-light mb-1 block">Name</label>
+              <input
+                value={form.name}
+                onChange={(e) => setForm((p) => p ? { ...p, name: e.target.value } : p)}
+                className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+              />
+            </div>
+
+            {/* Endpoint */}
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-secondary-light mb-1 block">Endpoint</label>
+              <input
+                value={form.url}
+                onChange={(e) => setForm((p) => p ? { ...p, url: e.target.value } : p)}
+                className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+              />
+            </div>
+
+            {/* Tags */}
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-secondary-light mb-1 block">Tags</label>
+              <TagEditor
+                tags={form.tags ?? []}
+                onChange={(tags) => setForm((p) => (p ? { ...p, tags } : p))}
+              />
+            </div>
+
+            {/* Group */}
+            {groups.length > 0 && (
+              <div>
+                <label className="text-xs font-medium text-secondary-light mb-1 block">Group</label>
+                <select
+                  value={form.group_id ?? ""}
+                  onChange={(e) => setForm((p) => p ? { ...p, group_id: e.target.value ? Number(e.target.value) : null } : p)}
+                  className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                >
+                  <option value="">— No group —</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Depends on */}
+            {allServices.filter((s) => s.id !== service.id).length > 0 && (
+              <div>
+                <label className="text-xs font-medium text-secondary-light mb-1 block">Depends on</label>
+                <select
+                  value={form.depends_on ?? ""}
+                  onChange={(e) => setForm((p) => p ? { ...p, depends_on: e.target.value ? Number(e.target.value) : null } : p)}
+                  className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                >
+                  <option value="">— None —</option>
+                  {allServices.filter((s) => s.id !== service.id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* SLA target */}
+            <div>
+              <label className="text-xs font-medium text-secondary-light mb-1 block">
+                SLA target % <span className="font-normal opacity-60">(e.g. 99.9)</span>
+              </label>
+              <input
+                type="number" min={0} max={100} step={0.01}
+                value={form.sla_target ?? ""}
+                onChange={(e) =>
+                  setForm((p) => p ? { ...p, sla_target: e.target.value !== "" ? Math.min(100, Math.max(0, parseFloat(e.target.value))) : null } : p)
+                }
+                placeholder="99.9"
+                className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+              />
+            </div>
+
+            {/* SSL threshold */}
+            {form.url?.startsWith("https://") && (
+              <div>
+                <label className="text-xs font-medium text-secondary-light mb-1 block">
+                  SSL alert threshold <span className="font-normal opacity-60">(days)</span>
+                </label>
+                <input
+                  type="number" min={1} max={365}
+                  value={form.ssl_alert_threshold ?? 30}
+                  onChange={(e) => setForm((p) => p ? { ...p, ssl_alert_threshold: Number(e.target.value) || 30 } : p)}
+                  className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                />
+              </div>
+            )}
+
+            {/* DNS fields */}
+            {form.monitor_type === "DNS" && (
+              <>
+                <div>
+                  <label className="text-xs font-medium text-secondary-light mb-1 block">Record type</label>
+                  <div className="flex gap-1.5">
+                    {["A", "AAAA"].map((rt) => (
+                      <button
+                        key={rt} type="button"
+                        onClick={() => setForm((p) => p ? { ...p, dns_record_type: rt } : p)}
+                        className={`px-3 py-1.5 text-xs rounded-lg border font-medium transition-colors
+                          ${(form.dns_record_type || "A") === rt
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-neutral-medium text-secondary-light hover:bg-neutral-light"}`}
+                      >
+                        {rt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-secondary-light mb-1 block">Expected IP <span className="font-normal opacity-60">(optional)</span></label>
+                  <input
+                    value={form.dns_expected_ip || ""}
+                    onChange={(e) => setForm((p) => p ? { ...p, dns_expected_ip: e.target.value || null } : p)}
+                    placeholder="e.g. 192.0.2.1"
+                    className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Notes */}
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-secondary-light mb-1 block">
+                Notes <span className="font-normal opacity-60">(optional context)</span>
+              </label>
+              <textarea
+                value={form.notes || ""}
+                onChange={(e) => setForm((p) => p ? { ...p, notes: e.target.value || null } : p)}
+                rows={3}
+                placeholder="Responsible team, runbook link…"
+                className="w-full px-3 py-2 rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 text-sm resize-none"
+              />
+            </div>
+
+          </div>
+
+          <div className="flex gap-2 mt-5 pt-4 border-t border-neutral-medium">
+            <button
+              onClick={handleSave}
+              className="px-4 py-2 text-sm rounded-lg bg-primary text-white font-medium hover:bg-primary-dark transition-colors"
+            >
+              Save changes
+            </button>
+            <button
+              onClick={() => { setIsEditing(false); setForm(service); }}
+              className="px-4 py-2 text-sm rounded-lg border border-neutral-medium text-secondary hover:bg-neutral-light transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* DEPENDENCIES */}
       {(service.depends_on_name || dependents.length > 0) && (

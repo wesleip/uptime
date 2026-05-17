@@ -18,11 +18,22 @@ interface SettingsData {
   slack_webhook_url: string;
   discord_webhook_url: string;
   check_retention_days: number;
+  webhook_template: string;
+  enable_anomaly_detection: boolean;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 /* ================= COMPONENT ================= */
+
+interface ApiKey {
+  id: number;
+  name: string;
+  created_at: string;
+  expires_at: string | null;
+  last_used_at: string | null;
+  is_active: boolean;
+}
 
 export default function Settings() {
   const { dark, toggleTheme } = useTheme();
@@ -37,11 +48,18 @@ export default function Settings() {
   const [clearingOverrides, setClearingOverrides] = useState(false);
   const [showClearOverridesConfirm, setShowClearOverridesConfirm] = useState(false);
 
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
   useEffect(() => {
     api.get<SettingsData>("/api/v1/settings/").then((r) => setForm(r.data));
     api.get<{ count: number }>("/api/v1/settings/service-overrides")
       .then((r) => setOverrideCount(r.data.count))
       .catch(() => {});
+    api.get<ApiKey[]>("/api/v1/api-keys/").then((r) => setApiKeys(r.data)).catch(() => {});
   }, []);
 
   if (!form) {
@@ -95,6 +113,32 @@ export default function Settings() {
       toast.error(err?.response?.data?.detail ?? "Failed to change password.");
     } finally {
       setPwLoading(false);
+    }
+  }
+
+  async function createApiKey(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newKeyName.trim()) return;
+    setCreatingKey(true);
+    try {
+      const r = await api.post<{ id: number; name: string; key: string; created_at: string; expires_at: string | null }>("/api/v1/api-keys/", { name: newKeyName.trim() });
+      setNewKeyValue(r.data.key);
+      setNewKeyName("");
+      const refreshed = await api.get<ApiKey[]>("/api/v1/api-keys/");
+      setApiKeys(refreshed.data);
+    } catch {
+      toast.error("Failed to create API key.");
+    } finally {
+      setCreatingKey(false);
+    }
+  }
+
+  async function revokeApiKey(id: number) {
+    try {
+      await api.delete(`/api/v1/api-keys/${id}`);
+      setApiKeys((prev) => prev.filter((k) => k.id !== id));
+    } catch {
+      toast.error("Failed to revoke API key.");
     }
   }
 
@@ -183,6 +227,86 @@ export default function Settings() {
         </form>
       </Section>
 
+      {/* ── API Keys ── */}
+      <Section title="API Keys" description="Bearer tokens for CI/CD and automation (Authorization: Bearer upk_...)">
+
+        {/* New key revealed */}
+        {newKeyValue && (
+          <div className="mb-4 p-3 rounded-lg bg-green-50 border border-green-200 space-y-2">
+            <p className="text-xs font-medium text-green-800">Key created — copy it now. It will not be shown again.</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs font-mono break-all bg-white border border-green-200 rounded px-2 py-1.5 text-green-900 select-all">
+                {newKeyValue}
+              </code>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(newKeyValue);
+                  setCopiedKey(true);
+                  setTimeout(() => setCopiedKey(false), 2000);
+                }}
+                className="shrink-0 px-3 py-1.5 text-xs rounded-md bg-green-600 text-white hover:bg-green-700 transition-colors"
+              >
+                {copiedKey ? "Copied!" : "Copy"}
+              </button>
+            </div>
+            <button
+              onClick={() => setNewKeyValue(null)}
+              className="text-xs text-green-700 hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Create form */}
+        <form onSubmit={createApiKey} className="flex gap-2 mb-4">
+          <input
+            type="text"
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            placeholder="Key name (e.g. CI pipeline)"
+            className="flex-1 p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+          />
+          <button
+            type="submit"
+            disabled={creatingKey || !newKeyName.trim()}
+            className="px-4 py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark disabled:opacity-50 transition-colors"
+          >
+            {creatingKey ? "Creating..." : "Create key"}
+          </button>
+        </form>
+
+        {/* Key list */}
+        {apiKeys.length === 0 ? (
+          <p className="text-xs text-secondary-light">No API keys yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {apiKeys.map((k) => (
+              <div key={k.id} className="flex items-center justify-between py-2 px-3 rounded-md bg-neutral-light">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-secondary truncate">{k.name}</p>
+                  <p className="text-xs text-secondary-light">
+                    Created {new Date(k.created_at).toLocaleDateString()}
+                    {k.last_used_at && (
+                      <> · Last used {new Date(k.last_used_at).toLocaleDateString()}</>
+                    )}
+                    {k.expires_at && (
+                      <> · Expires {new Date(k.expires_at).toLocaleDateString()}</>
+                    )}
+                  </p>
+                </div>
+                <button
+                  onClick={() => revokeApiKey(k.id)}
+                  className="ml-4 shrink-0 px-3 py-1 text-xs rounded-md bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                >
+                  Revoke
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
       {/* ── Monitoring ── */}
       <Section title="Monitoring" description="Control how services are checked">
 
@@ -258,6 +382,15 @@ export default function Settings() {
           </div>
         </div>
 
+        <div className="mt-4">
+          <Toggle
+            label="Anomaly detection"
+            description="Automatically mark a service DEGRADED when latency exceeds 3× the median of the last 100 checks, regardless of fixed thresholds"
+            checked={form.enable_anomaly_detection}
+            onChange={(v) => set("enable_anomaly_detection", v)}
+          />
+        </div>
+
         {overrideCount !== null && overrideCount > 0 && (
           <div className="mt-4 flex items-start gap-3 p-3 rounded-lg bg-warning/10 border border-warning/30">
             <span className="text-warning text-sm mt-0.5">⚠</span>
@@ -289,6 +422,28 @@ export default function Settings() {
             onChange={(e) => set("webhook_url", e.target.value)}
             placeholder="https://hooks.example.com/uptime"
             className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+          />
+        </Field>
+
+        <Field
+          label="Webhook payload template"
+          hint={
+            <span>
+              Custom JSON template sent to the webhook URL. Leave empty to use the default payload.
+              Available variables:{" "}
+              {["{{service_id}}", "{{url}}", "{{status}}", "{{previous_status}}", "{{timestamp}}"].map((v) => (
+                <code key={v} className="mx-0.5 px-1 py-0.5 rounded text-xs bg-neutral-medium font-mono">{v}</code>
+              ))}
+            </span>
+          }
+        >
+          <textarea
+            rows={6}
+            value={form.webhook_template}
+            onChange={(e) => set("webhook_template", e.target.value)}
+            placeholder={`{\n  "text": "{{status}}: {{url}}",\n  "service": "{{service_id}}",\n  "previous": "{{previous_status}}",\n  "at": "{{timestamp}}"\n}`}
+            spellCheck={false}
+            className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40 font-mono resize-y"
           />
         </Field>
 
@@ -459,7 +614,7 @@ function Field({
 }: {
   label: string;
   unit?: string;
-  hint?: string;
+  hint?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (

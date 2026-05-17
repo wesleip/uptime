@@ -32,6 +32,8 @@ class SettingsPayload(BaseModel):
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
     check_retention_days: int = 90
+    webhook_template: str = ""
+    enable_anomaly_detection: bool = False
 
     @model_validator(mode="after")
     def validate_latency_order(self):
@@ -62,6 +64,8 @@ async def get_settings(
         "slack_webhook_url": s.slack_webhook_url or "",
         "discord_webhook_url": s.discord_webhook_url or "",
         "check_retention_days": s.check_retention_days if s.check_retention_days is not None else 90,
+        "webhook_template": s.webhook_template or "",
+        "enable_anomaly_detection": bool(s.enable_anomaly_detection),
     }
 
 
@@ -89,6 +93,8 @@ async def update_settings(
     s.slack_webhook_url = payload.slack_webhook_url
     s.discord_webhook_url = payload.discord_webhook_url
     s.check_retention_days = payload.check_retention_days
+    s.webhook_template = payload.webhook_template or None
+    s.enable_anomaly_detection = payload.enable_anomaly_detection
     await db.commit()
     return {"message": "Settings updated"}
 

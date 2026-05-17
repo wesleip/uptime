@@ -155,6 +155,19 @@ class MaintenanceWindowORM(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ApiKeyORM(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(255))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class SettingsORM(Base):
     __tablename__ = "settings"
 
@@ -171,6 +184,8 @@ class SettingsORM(Base):
     slack_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
     discord_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
     check_retention_days: Mapped[int] = mapped_column(Integer, default=90)
+    webhook_template: Mapped[Optional[str]] = mapped_column(Text(), nullable=True)
+    enable_anomaly_detection: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class IncidentORM(Base):

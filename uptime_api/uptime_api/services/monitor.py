@@ -1,4 +1,5 @@
 import asyncio
+import json
 import socket
 import ssl
 import time
@@ -75,6 +76,8 @@ class SettingsSnapshot:
     notify_recovery: bool = True
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
+    webhook_template: str = ""
+    enable_anomaly_detection: bool = False
 
 
 # =========================================================
@@ -135,6 +138,17 @@ def _is_in_maintenance(windows, service_id: int, now: datetime) -> bool:
 # =========================================================
 # NOTIFICATIONS
 # =========================================================
+def _render_webhook_template(template: str, vars: dict) -> dict:
+    """Substitute {{variable}} placeholders in a JSON template string."""
+    rendered = template
+    for key, value in vars.items():
+        rendered = rendered.replace("{{" + key + "}}", str(value))
+    try:
+        return json.loads(rendered)
+    except json.JSONDecodeError:
+        return vars
+
+
 async def _send_webhook(url: str, payload: dict):
     if not url:
         return
@@ -169,10 +183,15 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
     # Generic webhook
     webhook_url = g.webhook_url
     if webhook_url:
-        await _send_webhook(webhook_url, {
-            "service_id": snap.id, "url": snap.url,
-            "status": new_status, "previous_status": prev_status,
-        })
+        default_payload = {
+            "service_id": snap.id,
+            "url": snap.url,
+            "status": new_status,
+            "previous_status": prev_status,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        payload = _render_webhook_template(g.webhook_template, default_payload) if g.webhook_template else default_payload
+        await _send_webhook(webhook_url, payload)
 
     # Slack
     slack_url = snap.slack_webhook_url or g.slack_webhook_url
@@ -549,6 +568,8 @@ async def _tick():
             notify_recovery=settings_orm.notify_recovery,
             slack_webhook_url=settings_orm.slack_webhook_url or "",
             discord_webhook_url=settings_orm.discord_webhook_url or "",
+            webhook_template=settings_orm.webhook_template or "",
+            enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
         )
 
         snapshots = [
@@ -595,6 +616,26 @@ async def _tick():
     domain_results = await asyncio.gather(*[_check_domain(s) for s in due], return_exceptions=True)
 
     async with AsyncSessionLocal() as session:
+        # Pre-compute latency medians for anomaly detection
+        latency_medians: dict[int, float] = {}
+        if g.enable_anomaly_detection:
+            from collections import defaultdict
+            due_ids = [s.id for s in due]
+            rows = (await session.execute(
+                select(CheckORM.service_id, CheckORM.latency)
+                .where(CheckORM.service_id.in_(due_ids))
+                .where(CheckORM.latency.isnot(None))
+                .order_by(CheckORM.service_id, CheckORM.timestamp.desc())
+            )).all()
+            latency_map: dict[int, list[float]] = defaultdict(list)
+            for svc_id, lat in rows:
+                if len(latency_map[svc_id]) < 100:
+                    latency_map[svc_id].append(lat)
+            for svc_id, vals in latency_map.items():
+                vals_sorted = sorted(vals)
+                mid = len(vals_sorted) // 2
+                latency_medians[svc_id] = (vals_sorted[mid] + vals_sorted[~mid]) / 2
+
         async with session.begin():
             for snap, check_result, ssl_result, domain_result in zip(
                 due, check_results, ssl_results, domain_results
@@ -629,6 +670,17 @@ async def _tick():
                         False, service.latency, service.failure_count,
                         snap, "status_code" in check_result
                     )
+
+                # Anomaly detection: latency > 3× median of last 100 checks → DEGRADED
+                if (
+                    new_status == "UP"
+                    and g.enable_anomaly_detection
+                    and service.latency is not None
+                    and snap.id in latency_medians
+                    and latency_medians[snap.id] > 0
+                    and service.latency > 3 * latency_medians[snap.id]
+                ):
+                    new_status = "DEGRADED"
 
                 service.status = new_status
 

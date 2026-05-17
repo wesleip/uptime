@@ -1,1 +1,21 @@
-site_name: My Docs
+site_name: Uptime Monitor — Docs
+site_description: Documentação completa do sistema de monitoramento de uptime
+docs_dir: docs
+
+theme:
+  name: readthedocs
+  highlightjs: true
+
+extra_css:
+  - custom.css
+
+nav:
+  - Início: index.md
+  - Arquitetura: architecture.md
+  - Serviços: services.md
+  - Alertas e Notificações: alerts.md
+  - API Keys: api-keys.md
+  - Configurações: settings.md
+  - Analytics: analytics.md
+  - Status Pages: status-pages.md
+  - Referência da API: api.md

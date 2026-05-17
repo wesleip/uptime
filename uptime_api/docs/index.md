@@ -1,17 +1,80 @@
-# Welcome to MkDocs
+# Uptime Monitor
 
-For full documentation visit [mkdocs.org](https://www.mkdocs.org).
+Sistema de monitoramento de disponibilidade de serviços HTTP, TCP, DNS, Ping e WebSocket com dashboards em tempo real, alertas configuráveis e páginas de status públicas.
 
-## Commands
+---
 
-* `mkdocs new [dir-name]` - Create a new project.
-* `mkdocs serve` - Start the live-reloading docs server.
-* `mkdocs build` - Build the documentation site.
-* `mkdocs -h` - Print help message and exit.
+## Visão geral
 
-## Project layout
+O Uptime Monitor é uma aplicação full-stack composta por:
 
-    mkdocs.yml    # The configuration file.
-    docs/
-        index.md  # The documentation homepage.
-        ...       # Other markdown pages, images and other files.
+| Camada | Tecnologia | Função |
+|--------|------------|--------|
+| Frontend | React 19 + Vite + Tailwind CSS 4 | Interface web (dashboard, alertas, configurações) |
+| Backend | FastAPI + SQLAlchemy Async | API REST e loop de monitoramento |
+| Banco de dados | PostgreSQL 16 | Armazenamento de checks, eventos, alertas e configurações |
+
+---
+
+## Como iniciar (desenvolvimento)
+
+### Pré-requisitos
+
+- Docker e Docker Compose
+- Node.js ≥ 20
+- Python ≥ 3.11 com [Poetry](https://python-poetry.org/)
+
+### 1. Banco de dados
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+```
+
+### 2. Backend
+
+```bash
+cd uptime_api
+cp .env.example .env          # edite conforme necessário
+poetry install
+poetry run alembic upgrade head
+poetry run uvicorn uptime_api.app:app --reload
+# API disponível em http://localhost:8000
+```
+
+### 3. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+# Interface disponível em http://localhost:5173
+```
+
+### 4. Documentação (esta página)
+
+```bash
+cd uptime_api
+poetry run mkdocs serve --port 8001
+# Docs disponíveis em http://localhost:8001
+```
+
+---
+
+## Primeiro acesso
+
+Se não houver usuários cadastrados, acesse `/setup` para criar o primeiro administrador.
+
+Após login, você será direcionado ao **Dashboard**, que exibe o status de todos os serviços monitorados em tempo real.
+
+---
+
+## Seções desta documentação
+
+- **[Arquitetura](architecture.md)** — estrutura do código, modelos de dados e fluxo de monitoramento
+- **[Serviços](services.md)** — como cadastrar e configurar serviços monitorados
+- **[Alertas e Notificações](alerts.md)** — regras de alerta, silenciamento e canais de notificação
+- **[API Keys](api-keys.md)** — autenticação para automação e CI/CD
+- **[Configurações](settings.md)** — parâmetros globais de monitoramento e notificação
+- **[Analytics](analytics.md)** — métricas de uptime, latência e SLA
+- **[Status Pages](status-pages.md)** — páginas públicas de status por serviço
+- **[Referência da API](api.md)** — endpoints REST disponíveis

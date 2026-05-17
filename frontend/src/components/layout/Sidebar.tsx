@@ -13,6 +13,7 @@ import {
   StatusPageIcon,
   AlertsIcon,
   AuditIcon,
+  DocsIcon,
 } from "../icons/SidebarIcons";
 import { useTheme } from "../../contexts/ThemeContext";
 import api from "../../services/api";
@@ -38,7 +39,17 @@ function getInitials(name: string): string {
     .join("");
 }
 
-const ALL_MENU_ITEMS = [
+const DOCS_URL = (import.meta as any).env?.VITE_DOCS_URL ?? "http://localhost:8001";
+
+const ALL_MENU_ITEMS: Array<{
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  adminOnly: boolean;
+  path?: string;
+  prefix?: string;
+  href?: string;
+}> = [
   { id: "dashboard",     label: "Dashboard",     icon: <DashboardIcon />,   path: "/dashboard",     prefix: "/dashboard",     adminOnly: false },
   { id: "services",      label: "Services",      icon: <ActivityIcon />,    path: "/list-services", prefix: "/list-services", adminOnly: false },
   { id: "alerts",        label: "Alerts",        icon: <AlertsIcon />,      path: "/alerts",        prefix: "/alerts",        adminOnly: false },
@@ -47,6 +58,7 @@ const ALL_MENU_ITEMS = [
   { id: "audit-log",     label: "Audit Log",     icon: <AuditIcon />,       path: "/audit-log",     prefix: "/audit-log",     adminOnly: true },
   { id: "status-pages",  label: "Status Pages",  icon: <StatusPageIcon />,  path: "/status-pages",  prefix: "/status-pages",  adminOnly: true },
   { id: "settings",      label: "Settings",      icon: <SettingsIcon />,    path: "/settings",      prefix: "/settings",      adminOnly: false },
+  { id: "docs",          label: "Docs",          icon: <DocsIcon />,        href: DOCS_URL,                                   adminOnly: false },
 ];
 
 export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarProps) {
@@ -118,20 +130,15 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
       {/* NAV */}
       <nav className="flex-1 p-3 space-y-0.5">
         {menuItems.map((item) => {
-          const active = isActive(item.prefix);
-          return (
-            <Link
-              key={item.id}
-              to={item.path}
-              title={collapsed ? item.label : undefined}
-              onClick={() => setMobileOpen?.(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150
-                ${collapsed ? "justify-center" : ""}
-                ${active
-                  ? "bg-primary/10 text-primary font-medium"
-                  : "text-secondary-light hover:bg-surface-hover hover:text-secondary"
-                }`}
-            >
+          const active = item.prefix ? isActive(item.prefix) : false;
+          const sharedClass = `flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150
+            ${collapsed ? "justify-center" : ""}
+            ${active
+              ? "bg-primary/10 text-primary font-medium"
+              : "text-secondary-light hover:bg-surface-hover hover:text-secondary"
+            }`;
+          const sharedContent = (
+            <>
               <span className="w-5 h-5 flex-shrink-0 relative">
                 {item.icon}
                 {item.id === "services" && downCount > 0 && collapsed && (
@@ -158,6 +165,33 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
                   {activeAlertCount > 99 ? "99+" : activeAlertCount}
                 </span>
               )}
+            </>
+          );
+
+          if (item.href) {
+            return (
+              <a
+                key={item.id}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={collapsed ? item.label : undefined}
+                className={sharedClass}
+              >
+                {sharedContent}
+              </a>
+            );
+          }
+
+          return (
+            <Link
+              key={item.id}
+              to={item.path!}
+              title={collapsed ? item.label : undefined}
+              onClick={() => setMobileOpen?.(false)}
+              className={sharedClass}
+            >
+              {sharedContent}
             </Link>
           );
         })}

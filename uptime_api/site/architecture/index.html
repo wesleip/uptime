@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Arquitetura - Uptime Monitor — Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Arquitetura";
+        var mkdocs_page_input_path = "architecture.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Uptime Monitor — Docs
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Início</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Arquitetura</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#estrutura-de-diretorios">Estrutura de diretórios</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#monitor-loop">Monitor loop</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#tipos-de-check-suportados">Tipos de check suportados</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#modelos-de-status">Modelos de status</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#autenticacao">Autenticação</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#banco-de-dados">Banco de dados</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../services/">Serviços</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../alerts/">Alertas e Notificações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api-keys/">API Keys</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../settings/">Configurações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../analytics/">Analytics</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../status-pages/">Status Pages</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Referência da API</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Uptime Monitor — Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Arquitetura</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="arquitetura">Arquitetura</h1>
+<h2 id="estrutura-de-diretorios">Estrutura de diretórios</h2>
+<pre><code>uptime/
+├── frontend/               # React SPA (Vite + TypeScript)
+│   └── src/
+│       ├── pages/          # Páginas por funcionalidade
+│       ├── components/     # Layout, ícones, UI compartilhada
+│       ├── contexts/       # ThemeContext, NotificationContext
+│       ├── routes/         # PrivateRoute, AdminRoute, AppRoutes
+│       └── services/api.ts # Instância Axios configurada
+│
+└── uptime_api/             # FastAPI backend
+    ├── uptime_api/
+    │   ├── app.py          # Entry point, registro de routers
+    │   ├── auth/           # JWT, dependências de autenticação
+    │   ├── database/       # Engine SQLAlchemy, modelos ORM
+    │   ├── migrations/     # Alembic (versionamento de schema)
+    │   ├── routers/        # Um arquivo por domínio de recurso
+    │   └── services/
+    │       └── monitor.py  # Loop de monitoramento assíncrono
+    ├── docs/               # Esta documentação (MkDocs)
+    └── mkdocs.yml
+</code></pre>
+<hr />
+<h2 id="monitor-loop">Monitor loop</h2>
+<p>O arquivo <code>services/monitor.py</code> contém a função <code>monitor_loop()</code>, lançada como background task no startup da aplicação FastAPI (<code>lifespan</code>).</p>
+<pre><code>monitor_loop()
+  └─ _tick()  ← chamado a cada segundo
+       ├─ Carrega configurações e snapshots de serviços do banco
+       ├─ Filtra serviços que estão no prazo de verificação
+       ├─ Dispara checks em paralelo (asyncio.gather):
+       │    ├─ _do_check()  → HTTP / TCP / Ping / DNS / WebSocket
+       │    ├─ _check_ssl() → validade do certificado TLS
+       │    └─ _check_domain() → validade do domínio
+       ├─ Calcula novo status via calculate_status()
+       ├─ Aplica detecção de anomalia (se habilitada)
+       ├─ Persiste CheckORM e EventORM no banco
+       └─ Dispara _notify() se houve mudança de status
+</code></pre>
+<h3 id="tipos-de-check-suportados">Tipos de check suportados</h3>
+<table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Campo <code>monitor_type</code></th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/HTTPS</td>
+<td><code>HTTP</code></td>
+<td>Requisição HTTP com verificação de status code e keyword</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td><code>TCP</code></td>
+<td>Conexão TCP raw (porta configurável)</td>
+</tr>
+<tr>
+<td>Ping (ICMP)</td>
+<td><code>PING</code></td>
+<td>Ping via subprocess</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td><code>DNS</code></td>
+<td>Resolução de registro DNS com valor esperado</td>
+</tr>
+<tr>
+<td>WebSocket</td>
+<td><code>WEBSOCKET</code></td>
+<td>Conexão WS e medição de latência</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="modelos-de-status">Modelos de status</h2>
+<p>Cada serviço tem um dos seguintes status:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Significado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UP</code></td>
+<td>Serviço respondendo dentro dos thresholds de latência</td>
+</tr>
+<tr>
+<td><code>DEGRADED</code></td>
+<td>Latência alta ou falhas intermitentes</td>
+</tr>
+<tr>
+<td><code>DOWN</code></td>
+<td>Falhas consecutivas acima do threshold</td>
+</tr>
+<tr>
+<td><code>MAINTENANCE</code></td>
+<td>Dentro de uma janela de manutenção configurada</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="autenticacao">Autenticação</h2>
+<p>O sistema usa <strong>JWT (HS256)</strong> armazenado em cookie HTTP-only (<code>access_token</code>, SameSite=strict). Toda rota protegida usa a dependência <code>get_current_user</code>, que também aceita <strong>API Keys</strong> via header <code>Authorization: Bearer upk_...</code>.</p>
+<p>Rotas admin exigem adicionalmente a dependência <code>require_admin</code>.</p>
+<hr />
+<h2 id="banco-de-dados">Banco de dados</h2>
+<p>Schema gerenciado com <strong>Alembic</strong>. Principais tabelas:</p>
+<table>
+<thead>
+<tr>
+<th>Tabela</th>
+<th>Conteúdo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>users</code></td>
+<td>Contas de usuário</td>
+</tr>
+<tr>
+<td><code>api_keys</code></td>
+<td>Chaves de API por usuário</td>
+</tr>
+<tr>
+<td><code>services</code></td>
+<td>Serviços monitorados</td>
+</tr>
+<tr>
+<td><code>service_groups</code></td>
+<td>Grupos de serviços</td>
+</tr>
+<tr>
+<td><code>checks</code></td>
+<td>Histórico de verificações (status + latência)</td>
+</tr>
+<tr>
+<td><code>events</code></td>
+<td>Mudanças de status (log de eventos)</td>
+</tr>
+<tr>
+<td><code>alert_rules</code></td>
+<td>Regras de alerta por serviço</td>
+</tr>
+<tr>
+<td><code>alert_silences</code></td>
+<td>Períodos de silêncio de alertas</td>
+</tr>
+<tr>
+<td><code>alerts</code></td>
+<td>Alertas ativos e resolvidos</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>Configuração global (singleton, id=1)</td>
+</tr>
+<tr>
+<td><code>maintenance_windows</code></td>
+<td>Janelas de manutenção</td>
+</tr>
+<tr>
+<td><code>status_pages</code></td>
+<td>Páginas de status públicas</td>
+</tr>
+<tr>
+<td><code>audit_log</code></td>
+<td>Log de auditoria de ações administrativas</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href=".." class="btn btn-neutral float-left" title="Início"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../services/" class="btn btn-neutral float-right" title="Serviços">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href=".." style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../services/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

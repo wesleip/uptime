@@ -1,4 +1,13 @@
 services:
+  docs:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./uptime_api:/app
+    command: sh -c "pip install mkdocs --quiet && mkdocs serve --dev-addr=0.0.0.0:8001"
+    ports:
+      - "8001:8001"
+
   postgres:
     image: postgres:16-alpine
     environment:

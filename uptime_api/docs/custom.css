@@ -1,0 +1,284 @@
+/* ============================================================
+   Uptime Monitor — MkDocs theme override
+   Matches index.css design tokens exactly
+   ============================================================ */
+
+/* ---------- Sidebar ---------- */
+.wy-nav-side {
+  background: #FFFFFF;
+  border-right: 1px solid #D4D4D5;
+}
+
+.wy-side-nav-search {
+  background: #EC6608 !important;
+}
+
+.wy-side-nav-search > a,
+.wy-side-nav-search > a:hover {
+  color: #FFFFFF !important;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.wy-side-nav-search .wy-dropdown > a,
+.wy-side-nav-search > div.version {
+  color: rgba(255,255,255,0.75) !important;
+}
+
+.wy-side-nav-search input[type="text"] {
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.15);
+  color: #FFFFFF;
+}
+
+.wy-side-nav-search input[type="text"]::placeholder {
+  color: rgba(255,255,255,0.6);
+}
+
+/* Navigation links */
+.wy-menu-vertical a {
+  color: #3D4144 !important;
+  font-size: 0.875rem;
+}
+
+.wy-menu-vertical a:hover {
+  background: #EBEBEB !important;
+  color: #000000 !important;
+}
+
+.wy-menu-vertical li.current > a,
+.wy-menu-vertical li.current > a:hover {
+  background: #EBEBEB !important;
+  color: #000000 !important;
+  font-weight: 600;
+  border-right: 3px solid #EC6608;
+}
+
+.wy-menu-vertical li.current > a:after {
+  color: #EC6608;
+}
+
+.wy-menu-vertical li.toctree-l1.current > a {
+  background: #F5A472 !important;
+  color: #000000 !important;
+  border-right: 3px solid #EC6608;
+}
+
+.wy-menu-vertical li.toctree-l2.current > a {
+  background: #EBEBEB !important;
+}
+
+/* Expand/collapse arrows */
+.wy-menu-vertical li.toctree-l1 > a .toctree-expand,
+.wy-menu-vertical li.toctree-l2 > a .toctree-expand {
+  color: #9A9B9C;
+}
+
+.wy-menu-vertical li.current > a .toctree-expand {
+  color: #EC6608;
+}
+
+/* ---------- Mobile top bar ---------- */
+.wy-nav-top {
+  background: #EC6608 !important;
+}
+
+.wy-nav-top a {
+  color: #FFFFFF !important;
+}
+
+/* ---------- Main content area ---------- */
+.wy-nav-content-wrap {
+  background: #F0EFEE;
+}
+
+.wy-nav-content {
+  background: #FFFFFF;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  max-width: 900px;
+}
+
+/* ---------- Typography ---------- */
+.rst-content h1,
+.rst-content h2,
+.rst-content h3,
+.rst-content h4,
+.rst-content h5,
+.rst-content h6 {
+  color: #000000;
+  font-weight: 600;
+}
+
+.rst-content h1 {
+  border-bottom: 2px solid #EC6608;
+  padding-bottom: 0.5rem;
+}
+
+.rst-content h2 {
+  border-bottom: 1px solid #D4D4D5;
+  padding-bottom: 0.35rem;
+}
+
+body,
+.rst-content p,
+.rst-content li {
+  color: #3D4144;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+/* ---------- Links ---------- */
+.rst-content a,
+.rst-content a:visited {
+  color: #EC6608;
+  text-decoration: none;
+}
+
+.rst-content a:hover {
+  color: #C55507;
+  text-decoration: underline;
+}
+
+/* ---------- Code ---------- */
+.rst-content code,
+.rst-content tt,
+code {
+  background: #EBEBEB;
+  color: #000000;
+  border: 1px solid #D4D4D5;
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+  font-size: 0.875em;
+}
+
+.rst-content pre.highlight,
+.rst-content .highlight pre,
+.highlight {
+  background: #EBEBEB !important;
+  border: 1px solid #D4D4D5;
+  border-radius: 6px;
+}
+
+.rst-content .highlight code,
+.rst-content pre code {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  color: #000000;
+}
+
+/* ---------- Tables ---------- */
+.rst-content table.docutils {
+  border: 1px solid #D4D4D5;
+  border-radius: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.rst-content table.docutils thead th {
+  background: #EBEBEB;
+  color: #000000;
+  font-weight: 600;
+  border-bottom: 2px solid #D4D4D5;
+  padding: 0.6rem 1rem;
+}
+
+.rst-content table.docutils td {
+  border-top: 1px solid #D4D4D5;
+  padding: 0.5rem 1rem;
+  color: #3D4144;
+}
+
+.rst-content table.docutils tr:hover td {
+  background: #F0EFEE;
+}
+
+/* ---------- Admonitions / callouts ---------- */
+.rst-content .note,
+.rst-content .tip,
+.rst-content .warning,
+.rst-content .danger {
+  border-radius: 6px;
+  border-left-width: 4px;
+}
+
+.rst-content .note {
+  border-color: #EC6608;
+  background: rgba(236,102,8,0.06);
+}
+
+.rst-content .note .admonition-title {
+  background: rgba(236,102,8,0.12);
+  color: #EC6608;
+}
+
+.rst-content .tip {
+  border-color: #22c55e;
+  background: rgba(34,197,94,0.06);
+}
+
+.rst-content .warning {
+  border-color: #f59e0b;
+  background: rgba(245,158,11,0.06);
+}
+
+.rst-content .danger {
+  border-color: #ef4444;
+  background: rgba(239,68,68,0.06);
+}
+
+/* ---------- Footer ---------- */
+footer {
+  border-top: 1px solid #D4D4D5;
+  color: #9A9B9C;
+  font-size: 0.8125rem;
+}
+
+footer a {
+  color: #EC6608 !important;
+}
+
+/* ---------- Breadcrumbs ---------- */
+.wy-breadcrumbs li a {
+  color: #EC6608;
+}
+
+.wy-breadcrumbs li a:hover {
+  color: #C55507;
+}
+
+/* ---------- Next/prev buttons ---------- */
+.rst-footer-buttons .btn {
+  background: #EBEBEB;
+  color: #000000;
+  border: 1px solid #D4D4D5;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+
+.rst-footer-buttons .btn:hover {
+  background: #EC6608;
+  color: #FFFFFF;
+  border-color: #EC6608;
+}
+
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4D4D5;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9A9B9C;
+}

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Configurações - Uptime Monitor — Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Configura\u00e7\u00f5es";
+        var mkdocs_page_input_path = "settings.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Uptime Monitor — Docs
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Início</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../architecture/">Arquitetura</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../services/">Serviços</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../alerts/">Alertas e Notificações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api-keys/">API Keys</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Configurações</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#aparencia">Aparência</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#senha">Senha</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#api-keys">API Keys</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#monitoring-admin">Monitoring (admin)</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#sobrescritas-por-servico">Sobrescritas por serviço</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#notifications-admin">Notifications (admin)</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#webhook-url">Webhook URL</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#webhook-payload-template">Webhook payload template</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#slack-discord">Slack / Discord</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#toggles-de-notificacao">Toggles de notificação</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#danger-zone-admin">Danger Zone (admin)</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../analytics/">Analytics</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../status-pages/">Status Pages</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Referência da API</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Uptime Monitor — Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Configurações</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="configuracoes">Configurações</h1>
+<p>A página <strong>Settings</strong> (<code>/settings</code>) está disponível para todos os usuários autenticados. As seções de Monitoring e Notifications exigem role <strong>admin</strong> para salvar.</p>
+<hr />
+<h2 id="aparencia">Aparência</h2>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dark mode</td>
+<td>Alterna entre tema claro e escuro</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="senha">Senha</h2>
+<p>Altere sua própria senha. Requer a senha atual para confirmação. Mínimo de 8 caracteres.</p>
+<hr />
+<h2 id="api-keys">API Keys</h2>
+<p>Gerencie suas chaves de autenticação para automação. Ver <a href="../api-keys/">API Keys</a>.</p>
+<hr />
+<h2 id="monitoring-admin">Monitoring (admin)</h2>
+<p>Parâmetros globais de verificação aplicados a todos os serviços que não possuem sobrescritas individuais.</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Padrão</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Check interval</td>
+<td>10 s</td>
+<td>Com que frequência cada serviço é verificado</td>
+</tr>
+<tr>
+<td>Request timeout</td>
+<td>5 s</td>
+<td>Tempo máximo de espera por resposta</td>
+</tr>
+<tr>
+<td>Max retries</td>
+<td>3</td>
+<td>Tentativas antes de incrementar failure_count</td>
+</tr>
+<tr>
+<td>Check history retention</td>
+<td>90 dias</td>
+<td>Checks mais antigos que isso são deletados. 0 = manter sempre</td>
+</tr>
+<tr>
+<td>UP threshold</td>
+<td>200 ms</td>
+<td>Latência máxima para status UP</td>
+</tr>
+<tr>
+<td>DEGRADED threshold</td>
+<td>800 ms</td>
+<td>Latência máxima para status DEGRADED (acima → DOWN)</td>
+</tr>
+<tr>
+<td>Anomaly detection</td>
+<td>false</td>
+<td>Marca DEGRADED se latência &gt; 3× mediana dos últimos 100 checks</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sobrescritas-por-servico">Sobrescritas por serviço</h3>
+<p>Serviços com configurações individuais ignoram os valores globais. O aviso de sobrescritas aparece em Settings quando há serviços nessa condição. Use <strong>"Apply global settings to all services"</strong> para remover todas as sobrescritas.</p>
+<hr />
+<h2 id="notifications-admin">Notifications (admin)</h2>
+<h3 id="webhook-url">Webhook URL</h3>
+<p>URL que recebe um POST JSON a cada mudança de status. O payload padrão contém <code>service_id</code>, <code>url</code>, <code>status</code>, <code>previous_status</code> e <code>timestamp</code>.</p>
+<h3 id="webhook-payload-template">Webhook payload template</h3>
+<p>Substitui o payload padrão por um JSON customizado com variáveis:</p>
+<table>
+<thead>
+<tr>
+<th>Variável</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{{service_id}}</code></td>
+<td>ID numérico do serviço</td>
+</tr>
+<tr>
+<td><code>{{url}}</code></td>
+<td>URL/host do serviço</td>
+</tr>
+<tr>
+<td><code>{{status}}</code></td>
+<td>Novo status (UP/DEGRADED/DOWN)</td>
+</tr>
+<tr>
+<td><code>{{previous_status}}</code></td>
+<td>Status anterior</td>
+</tr>
+<tr>
+<td><code>{{timestamp}}</code></td>
+<td>Timestamp ISO 8601 em UTC</td>
+</tr>
+</tbody>
+</table>
+<p>Exemplo de template para PagerDuty:</p>
+<pre><code class="language-json">{
+  &quot;routing_key&quot;: &quot;sua-chave-pagerduty&quot;,
+  &quot;event_action&quot;: &quot;trigger&quot;,
+  &quot;payload&quot;: {
+    &quot;summary&quot;: &quot;{{url}} is {{status}}&quot;,
+    &quot;source&quot;: &quot;uptime-monitor&quot;,
+    &quot;severity&quot;: &quot;critical&quot;,
+    &quot;custom_details&quot;: {
+      &quot;service_id&quot;: &quot;{{service_id}}&quot;,
+      &quot;previous_status&quot;: &quot;{{previous_status}}&quot;,
+      &quot;timestamp&quot;: &quot;{{timestamp}}&quot;
+    }
+  }
+}
+</code></pre>
+<h3 id="slack-discord">Slack / Discord</h3>
+<p>URLs de Incoming Webhook globais. Podem ser sobrescritos por serviço na aba Advanced do formulário de serviço.</p>
+<h3 id="toggles-de-notificacao">Toggles de notificação</h3>
+<table>
+<thead>
+<tr>
+<th>Toggle</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alert on DOWN</td>
+<td>Notifica quando serviço vai DOWN</td>
+</tr>
+<tr>
+<td>Alert on DEGRADED</td>
+<td>Notifica quando serviço fica DEGRADED</td>
+</tr>
+<tr>
+<td>Alert on recovery</td>
+<td>Notifica quando serviço volta ao UP</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="danger-zone-admin">Danger Zone (admin)</h2>
+<table>
+<thead>
+<tr>
+<th>Ação</th>
+<th>Efeito</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clear check history</td>
+<td>Remove todos os checks e eventos do banco (irreversível)</td>
+</tr>
+<tr>
+<td>Apply global settings to all services</td>
+<td>Remove sobrescritas individuais de todos os serviços</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../api-keys/" class="btn btn-neutral float-left" title="API Keys"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../analytics/" class="btn btn-neutral float-right" title="Analytics">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../api-keys/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../analytics/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

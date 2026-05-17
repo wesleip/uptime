@@ -1,0 +1,120 @@
+# Serviços
+
+A página **Services** (`/list-services`) é o centro operacional do sistema. Exibe todos os serviços monitorados com status em tempo real, latência e histórico.
+
+---
+
+## Criar um serviço
+
+1. Clique em **+ Add Service**
+2. Preencha os campos obrigatórios:
+   - **Name** — nome descritivo
+   - **URL / Host** — endereço a monitorar
+   - **Monitor type** — HTTP, TCP, Ping, DNS ou WebSocket
+3. Configure opções avançadas conforme necessário
+4. Clique em **Save**
+
+---
+
+## Tipos de monitoramento
+
+### HTTP / HTTPS
+
+Realiza uma requisição HTTP ao endpoint configurado.
+
+| Campo | Descrição |
+|-------|-----------|
+| Method | GET, POST, PUT, DELETE, HEAD |
+| Expected status codes | Lista de códigos HTTP aceitos como sucesso (ex.: `[200, 201]`). Vazio = qualquer 2xx |
+| Keyword | Texto obrigatório no body da resposta |
+| Request headers | Headers adicionais (JSON) |
+| Request body | Body para métodos POST/PUT |
+
+### TCP
+
+Verifica se uma porta TCP está aberta.
+
+| Campo | Descrição |
+|-------|-----------|
+| URL/Host | Hostname ou IP |
+| TCP port | Porta a verificar |
+
+### Ping (ICMP)
+
+Envia pacotes ICMP e mede RTT. Requer que o backend tenha acesso ao comando `ping`.
+
+### DNS
+
+Resolve um registro DNS e compara com o valor esperado.
+
+| Campo | Descrição |
+|-------|-----------|
+| DNS record type | A, AAAA, CNAME, MX, TXT |
+| Expected IP/value | Valor esperado na resposta |
+
+### WebSocket
+
+Conecta ao endpoint WS/WSS e mede a latência de handshake.
+
+---
+
+## Thresholds de latência
+
+Cada serviço herda os thresholds globais mas pode ter sobrescritas individuais:
+
+| Campo | Padrão | Significado |
+|-------|--------|-------------|
+| UP latency | 200 ms | Abaixo disso → UP |
+| DEGRADED latency | 800 ms | Acima do UP e abaixo disso → DEGRADED |
+| — | — | Acima do DEGRADED → DOWN |
+
+Configure thresholds individuais na aba **Advanced** do formulário de serviço.
+
+---
+
+## Parâmetros de verificação
+
+| Campo | Padrão global | Descrição |
+|-------|---------------|-----------|
+| Check interval | 10 s | Frequência de verificação |
+| Timeout | 5 s | Timeout por tentativa |
+| Max retries | 3 | Tentativas antes de marcar falha |
+
+Serviços com sobrescritas individuais são sinalizados em Settings → Monitoring.
+
+---
+
+## Ações disponíveis
+
+### Pausar / Retomar
+
+Suspende o monitoramento do serviço sem excluí-lo. O status fica congelado.
+
+### Detalhes do serviço
+
+A página de detalhes (`/service-details/:id`) exibe:
+- Status atual e latência
+- Gráfico de latência (últimas 100 verificações)
+- Histórico de eventos (mudanças de status)
+- Serviços dos quais este depende e serviços que dependem dele
+- Configuração SSL e validade do domínio
+
+### Dependências
+
+Um serviço pode declarar `depends_on` para outro. Se o serviço pai cair, os dependentes são marcados como **AFFECTED**.
+
+---
+
+## Grupos
+
+Serviços podem ser organizados em grupos para filtragem visual no Dashboard. Grupos são gerenciados em **Settings → Groups** (admin).
+
+---
+
+## SSL e domínio
+
+Para serviços HTTPS, o sistema verifica automaticamente:
+- **SSL expiry**: quantos dias até o vencimento do certificado
+- **Domain expiry**: quantos dias até o vencimento do domínio (WHOIS)
+
+Alertas SSL são disparados quando `ssl_alert_threshold` dias restantes (padrão: 30 dias por serviço).

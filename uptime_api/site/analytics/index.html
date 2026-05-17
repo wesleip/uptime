@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Analytics - Uptime Monitor — Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Analytics";
+        var mkdocs_page_input_path = "analytics.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Uptime Monitor — Docs
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Início</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../architecture/">Arquitetura</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../services/">Serviços</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../alerts/">Alertas e Notificações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api-keys/">API Keys</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../settings/">Configurações</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Analytics</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#seletor-de-periodo">Seletor de período</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#kpis-globais">KPIs globais</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#uptime-por-servico">Uptime por serviço</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#heatmap-de-disponibilidade">Heatmap de disponibilidade</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#sla">SLA</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#exportar-dados">Exportar dados</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../status-pages/">Status Pages</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Referência da API</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Uptime Monitor — Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Analytics</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="analytics">Analytics</h1>
+<p>A página <strong>Analytics</strong> (<code>/analytics</code>) exibe métricas agregadas de uptime, latência e disponibilidade de todos os serviços.</p>
+<hr />
+<h2 id="seletor-de-periodo">Seletor de período</h2>
+<p>Use as pills no topo da página para filtrar o período de análise:</p>
+<table>
+<thead>
+<tr>
+<th>Período</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24h</td>
+<td>Últimas 24 horas</td>
+</tr>
+<tr>
+<td>7d</td>
+<td>Últimos 7 dias</td>
+</tr>
+<tr>
+<td>30d</td>
+<td>Últimos 30 dias</td>
+</tr>
+<tr>
+<td>90d</td>
+<td>Últimos 90 dias (padrão)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="kpis-globais">KPIs globais</h2>
+<table>
+<thead>
+<tr>
+<th>Métrica</th>
+<th>Cálculo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overall uptime</td>
+<td>% de checks com status UP em todos os serviços no período</td>
+</tr>
+<tr>
+<td>Avg latency</td>
+<td>Média de latência de todos os checks bem-sucedidos</td>
+</tr>
+<tr>
+<td>Total incidents</td>
+<td>Quantidade de eventos de mudança para DOWN</td>
+</tr>
+<tr>
+<td>Services monitored</td>
+<td>Total de serviços ativos (não pausados)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="uptime-por-servico">Uptime por serviço</h2>
+<p>Tabela com % de uptime individual, latência média, número de incidentes e status atual. Ordenada por uptime ascendente (piores no topo).</p>
+<hr />
+<h2 id="heatmap-de-disponibilidade">Heatmap de disponibilidade</h2>
+<p>Visualização dia × hora mostrando a disponibilidade média em cada célula. Útil para identificar padrões horários de instabilidade.</p>
+<ul>
+<li>Verde escuro: alta disponibilidade</li>
+<li>Amarelo: degradação frequente</li>
+<li>Vermelho: muitas falhas</li>
+</ul>
+<hr />
+<h2 id="sla">SLA</h2>
+<p>Quando um serviço tem <code>sla_target</code> configurado (ex.: 99.9%), o badge indica:</p>
+<ul>
+<li><strong>SLA OK</strong> — uptime atual ≥ meta</li>
+<li><strong>SLA VIOLADO</strong> — uptime atual &lt; meta</li>
+</ul>
+<p>Configure o target SLA na edição do serviço.</p>
+<hr />
+<h2 id="exportar-dados">Exportar dados</h2>
+<p>Use o botão <strong>Export</strong> para baixar um relatório CSV com os dados do período selecionado (uptime por serviço, latência média, SLA status).</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../settings/" class="btn btn-neutral float-left" title="Configurações"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../status-pages/" class="btn btn-neutral float-right" title="Status Pages">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../settings/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../status-pages/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

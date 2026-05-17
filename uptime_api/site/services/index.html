@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Serviços - Uptime Monitor — Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Servi\u00e7os";
+        var mkdocs_page_input_path = "services.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Uptime Monitor — Docs
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Início</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../architecture/">Arquitetura</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Serviços</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#criar-um-servico">Criar um serviço</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#tipos-de-monitoramento">Tipos de monitoramento</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#http-https">HTTP / HTTPS</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#tcp">TCP</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#ping-icmp">Ping (ICMP)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#dns">DNS</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#websocket">WebSocket</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#thresholds-de-latencia">Thresholds de latência</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#parametros-de-verificacao">Parâmetros de verificação</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#acoes-disponiveis">Ações disponíveis</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#pausar-retomar">Pausar / Retomar</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#detalhes-do-servico">Detalhes do serviço</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#dependencias">Dependências</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#grupos">Grupos</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#ssl-e-dominio">SSL e domínio</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../alerts/">Alertas e Notificações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api-keys/">API Keys</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../settings/">Configurações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../analytics/">Analytics</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../status-pages/">Status Pages</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Referência da API</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Uptime Monitor — Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Serviços</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="servicos">Serviços</h1>
+<p>A página <strong>Services</strong> (<code>/list-services</code>) é o centro operacional do sistema. Exibe todos os serviços monitorados com status em tempo real, latência e histórico.</p>
+<hr />
+<h2 id="criar-um-servico">Criar um serviço</h2>
+<ol>
+<li>Clique em <strong>+ Add Service</strong></li>
+<li>Preencha os campos obrigatórios:</li>
+<li><strong>Name</strong> — nome descritivo</li>
+<li><strong>URL / Host</strong> — endereço a monitorar</li>
+<li><strong>Monitor type</strong> — HTTP, TCP, Ping, DNS ou WebSocket</li>
+<li>Configure opções avançadas conforme necessário</li>
+<li>Clique em <strong>Save</strong></li>
+</ol>
+<hr />
+<h2 id="tipos-de-monitoramento">Tipos de monitoramento</h2>
+<h3 id="http-https">HTTP / HTTPS</h3>
+<p>Realiza uma requisição HTTP ao endpoint configurado.</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Method</td>
+<td>GET, POST, PUT, DELETE, HEAD</td>
+</tr>
+<tr>
+<td>Expected status codes</td>
+<td>Lista de códigos HTTP aceitos como sucesso (ex.: <code>[200, 201]</code>). Vazio = qualquer 2xx</td>
+</tr>
+<tr>
+<td>Keyword</td>
+<td>Texto obrigatório no body da resposta</td>
+</tr>
+<tr>
+<td>Request headers</td>
+<td>Headers adicionais (JSON)</td>
+</tr>
+<tr>
+<td>Request body</td>
+<td>Body para métodos POST/PUT</td>
+</tr>
+</tbody>
+</table>
+<h3 id="tcp">TCP</h3>
+<p>Verifica se uma porta TCP está aberta.</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>URL/Host</td>
+<td>Hostname ou IP</td>
+</tr>
+<tr>
+<td>TCP port</td>
+<td>Porta a verificar</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ping-icmp">Ping (ICMP)</h3>
+<p>Envia pacotes ICMP e mede RTT. Requer que o backend tenha acesso ao comando <code>ping</code>.</p>
+<h3 id="dns">DNS</h3>
+<p>Resolve um registro DNS e compara com o valor esperado.</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DNS record type</td>
+<td>A, AAAA, CNAME, MX, TXT</td>
+</tr>
+<tr>
+<td>Expected IP/value</td>
+<td>Valor esperado na resposta</td>
+</tr>
+</tbody>
+</table>
+<h3 id="websocket">WebSocket</h3>
+<p>Conecta ao endpoint WS/WSS e mede a latência de handshake.</p>
+<hr />
+<h2 id="thresholds-de-latencia">Thresholds de latência</h2>
+<p>Cada serviço herda os thresholds globais mas pode ter sobrescritas individuais:</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Padrão</th>
+<th>Significado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UP latency</td>
+<td>200 ms</td>
+<td>Abaixo disso → UP</td>
+</tr>
+<tr>
+<td>DEGRADED latency</td>
+<td>800 ms</td>
+<td>Acima do UP e abaixo disso → DEGRADED</td>
+</tr>
+<tr>
+<td>—</td>
+<td>—</td>
+<td>Acima do DEGRADED → DOWN</td>
+</tr>
+</tbody>
+</table>
+<p>Configure thresholds individuais na aba <strong>Advanced</strong> do formulário de serviço.</p>
+<hr />
+<h2 id="parametros-de-verificacao">Parâmetros de verificação</h2>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Padrão global</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Check interval</td>
+<td>10 s</td>
+<td>Frequência de verificação</td>
+</tr>
+<tr>
+<td>Timeout</td>
+<td>5 s</td>
+<td>Timeout por tentativa</td>
+</tr>
+<tr>
+<td>Max retries</td>
+<td>3</td>
+<td>Tentativas antes de marcar falha</td>
+</tr>
+</tbody>
+</table>
+<p>Serviços com sobrescritas individuais são sinalizados em Settings → Monitoring.</p>
+<hr />
+<h2 id="acoes-disponiveis">Ações disponíveis</h2>
+<h3 id="pausar-retomar">Pausar / Retomar</h3>
+<p>Suspende o monitoramento do serviço sem excluí-lo. O status fica congelado.</p>
+<h3 id="detalhes-do-servico">Detalhes do serviço</h3>
+<p>A página de detalhes (<code>/service-details/:id</code>) exibe:
+- Status atual e latência
+- Gráfico de latência (últimas 100 verificações)
+- Histórico de eventos (mudanças de status)
+- Serviços dos quais este depende e serviços que dependem dele
+- Configuração SSL e validade do domínio</p>
+<h3 id="dependencias">Dependências</h3>
+<p>Um serviço pode declarar <code>depends_on</code> para outro. Se o serviço pai cair, os dependentes são marcados como <strong>AFFECTED</strong>.</p>
+<hr />
+<h2 id="grupos">Grupos</h2>
+<p>Serviços podem ser organizados em grupos para filtragem visual no Dashboard. Grupos são gerenciados em <strong>Settings → Groups</strong> (admin).</p>
+<hr />
+<h2 id="ssl-e-dominio">SSL e domínio</h2>
+<p>Para serviços HTTPS, o sistema verifica automaticamente:
+- <strong>SSL expiry</strong>: quantos dias até o vencimento do certificado
+- <strong>Domain expiry</strong>: quantos dias até o vencimento do domínio (WHOIS)</p>
+<p>Alertas SSL são disparados quando <code>ssl_alert_threshold</code> dias restantes (padrão: 30 dias por serviço).</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../architecture/" class="btn btn-neutral float-left" title="Arquitetura"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../alerts/" class="btn btn-neutral float-right" title="Alertas e Notificações">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../architecture/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../alerts/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

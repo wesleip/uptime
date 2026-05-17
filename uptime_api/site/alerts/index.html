@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Alertas e Notificações - Uptime Monitor — Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../custom.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Alertas e Notifica\u00e7\u00f5es";
+        var mkdocs_page_input_path = "alerts.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Uptime Monitor — Docs
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Início</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../architecture/">Arquitetura</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../services/">Serviços</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Alertas e Notificações</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#alert-center">Alert Center</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#regras-de-alerta-alert-rules">Regras de alerta (Alert Rules)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#canais-de-notificacao">Canais de notificação</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#generic-webhook">Generic Webhook</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#slack">Slack</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#discord">Discord</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#silences-silenciamento">Silences (silenciamento)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#janelas-de-manutencao">Janelas de manutenção</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#deteccao-de-anomalia">Detecção de anomalia</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api-keys/">API Keys</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../settings/">Configurações</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../analytics/">Analytics</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../status-pages/">Status Pages</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Referência da API</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Uptime Monitor — Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Alertas e Notificações</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="alertas-e-notificacoes">Alertas e Notificações</h1>
+<p>O sistema de alertas notifica sobre mudanças de status e permite silenciar períodos planejados.</p>
+<hr />
+<h2 id="alert-center">Alert Center</h2>
+<p>A página <strong>Alerts</strong> (<code>/alerts</code>) exibe:</p>
+<ul>
+<li><strong>Alertas ativos</strong> — incidentes em andamento (DOWN ou DEGRADED)</li>
+<li><strong>Alertas resolvidos</strong> — histórico de incidentes encerrados</li>
+<li><strong>Silences ativos</strong> — janelas de silêncio configuradas</li>
+<li><strong>Alert rules</strong> — regras de disparo por serviço</li>
+</ul>
+<hr />
+<h2 id="regras-de-alerta-alert-rules">Regras de alerta (Alert Rules)</h2>
+<p>Cada serviço pode ter uma regra personalizada:</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Padrão</th>
+<th>Descrição</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Min consecutive failures</td>
+<td>3</td>
+<td>Falhas seguidas para disparar alerta</td>
+</tr>
+<tr>
+<td>Notify on DOWN</td>
+<td>true</td>
+<td>Envia notificação quando serviço vai DOWN</td>
+</tr>
+<tr>
+<td>Notify on DEGRADED</td>
+<td>true</td>
+<td>Envia notificação quando serviço fica DEGRADED</td>
+</tr>
+<tr>
+<td>Notify on recovery</td>
+<td>true</td>
+<td>Envia notificação quando serviço volta ao UP</td>
+</tr>
+<tr>
+<td>Enabled</td>
+<td>true</td>
+<td>Ativa/desativa a regra</td>
+</tr>
+</tbody>
+</table>
+<p>Se um serviço não tiver regra própria, aplica-se a regra global (configuração em Settings → Notifications).</p>
+<hr />
+<h2 id="canais-de-notificacao">Canais de notificação</h2>
+<p>Configure em <strong>Settings → Notifications</strong>:</p>
+<h3 id="generic-webhook">Generic Webhook</h3>
+<p>Envia um POST com payload JSON ao URL configurado. O payload padrão é:</p>
+<pre><code class="language-json">{
+  &quot;service_id&quot;: 42,
+  &quot;url&quot;: &quot;https://api.exemplo.com&quot;,
+  &quot;status&quot;: &quot;DOWN&quot;,
+  &quot;previous_status&quot;: &quot;UP&quot;,
+  &quot;timestamp&quot;: &quot;2026-05-17T19:00:00+00:00&quot;
+}
+</code></pre>
+<p><strong>Payload customizado</strong>: Use o campo <strong>Webhook payload template</strong> com variáveis <code>{{service_id}}</code>, <code>{{url}}</code>, <code>{{status}}</code>, <code>{{previous_status}}</code>, <code>{{timestamp}}</code> para definir seu próprio JSON.</p>
+<h3 id="slack">Slack</h3>
+<p>Envia uma mensagem formatada via Incoming Webhook. Configure a URL global em Settings ou por serviço na aba Advanced do formulário de serviço.</p>
+<h3 id="discord">Discord</h3>
+<p>Envia um embed colorido via Discord Webhook. Verde para UP, amarelo para DEGRADED, vermelho para DOWN.</p>
+<hr />
+<h2 id="silences-silenciamento">Silences (silenciamento)</h2>
+<p>Um silence suspende as notificações de um serviço por um período. O monitoramento continua, mas nenhum alerta é disparado.</p>
+<p>Para criar um silence:
+1. Acesse <strong>Alerts → Silences</strong>
+2. Clique em <strong>+ New Silence</strong>
+3. Escolha o serviço, data/hora de início e fim
+4. Confirme</p>
+<p>Silences expirados são automaticamente ignorados.</p>
+<hr />
+<h2 id="janelas-de-manutencao">Janelas de manutenção</h2>
+<p>Janelas de manutenção diferem dos silences: durante a manutenção, o status do serviço é sobrescrito para <code>MAINTENANCE</code> e o monitoramento é pausado completamente.</p>
+<p>Configure em <strong>Service Details → Maintenance</strong>.</p>
+<hr />
+<h2 id="deteccao-de-anomalia">Detecção de anomalia</h2>
+<p>Quando habilitada em Settings → Monitoring → <strong>Anomaly detection</strong>, o sistema marca automaticamente um serviço como <code>DEGRADED</code> se a latência atual for mais de <strong>3× a mediana</strong> das últimas 100 verificações, independentemente dos thresholds fixos configurados.</p>
+<p>Útil para detectar degradações graduais que ainda estão dentro dos limites absolutos configurados.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../services/" class="btn btn-neutral float-left" title="Serviços"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../api-keys/" class="btn btn-neutral float-right" title="API Keys">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../services/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../api-keys/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

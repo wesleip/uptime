@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uptime_api.auth.dependencies import get_db, require_admin
+from uptime_api.auth.dependencies import get_current_user, get_db
 from uptime_api.database.models import AuditLogORM, UserORM
 
 router = APIRouter()
@@ -32,7 +32,7 @@ async def list_audit_log(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    _: UserORM = Depends(get_current_user),
 ):
     stmt = select(AuditLogORM).order_by(AuditLogORM.created_at.desc())
 
@@ -77,7 +77,7 @@ async def list_audit_log(
 @router.get("/actors/")
 async def list_actors(
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    _: UserORM = Depends(get_current_user),
 ):
     """Return distinct users who appear in the audit log."""
     result = await db.execute(

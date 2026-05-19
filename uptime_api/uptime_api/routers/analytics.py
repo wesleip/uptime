@@ -1,11 +1,11 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uptime_api.auth.dependencies import get_db, require_admin
+from uptime_api.auth.dependencies import get_current_user, get_db
 from uptime_api.database.models import (
     CheckORM,
     EventORM,
@@ -18,16 +18,19 @@ router = APIRouter()
 
 @router.get("/")
 async def get_analytics(
+    days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    _: UserORM = Depends(get_current_user),
 ):
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+
     services_result = await db.execute(select(ServiceORM))
     services = services_result.scalars().all()
 
-    checks_result = await db.execute(select(CheckORM))
+    checks_result = await db.execute(select(CheckORM).where(CheckORM.timestamp >= since))
     checks = checks_result.scalars().all()
 
-    events_result = await db.execute(select(EventORM))
+    events_result = await db.execute(select(EventORM).where(EventORM.created_at >= since))
     events = events_result.scalars().all()
 
     # ---- KPIs ----
@@ -64,12 +67,18 @@ async def get_analytics(
     else:
         overall_uptime = 100.0
 
-    # ---- Latency over time (last 100 checks, bucketed by minute) ----
-    sorted_checks = sorted(checks, key=lambda c: c.timestamp)[-100:]
+    # ---- Latency over time (bucketed by minute / hour / day depending on period) ----
+    sorted_checks = sorted(checks, key=lambda c: c.timestamp)
+    if days == 1:
+        fmt = "%H:%M"
+    elif days <= 7:
+        fmt = "%m/%d %H:00"
+    else:
+        fmt = "%m/%d"
     buckets: dict[str, list[float]] = defaultdict(list)
     for c in sorted_checks:
         if c.latency is not None:
-            key = c.timestamp.strftime("%H:%M")
+            key = c.timestamp.strftime(fmt)
             buckets[key].append(c.latency)
 
     latency_over_time = [
@@ -154,14 +163,15 @@ async def get_analytics(
 
 @router.get("/heatmap")
 async def get_heatmap(
+    days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    _: UserORM = Depends(get_current_user),
 ):
     today = datetime.now(timezone.utc).date()
-    start = today - timedelta(days=89)
+    start = today - timedelta(days=days - 1)
     start_dt = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
 
-    all_days = [(start + timedelta(days=i)).isoformat() for i in range(90)]
+    all_days = [(start + timedelta(days=i)).isoformat() for i in range(days)]
 
     svc_result = await db.execute(select(ServiceORM).order_by(ServiceORM.name))
     services = svc_result.scalars().all()

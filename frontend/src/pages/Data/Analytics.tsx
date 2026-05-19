@@ -27,21 +27,29 @@ interface AnalyticsData {
 
 const COLORS = ["#22c55e", "#f59e0b", "#ef4444", "#64748b"];
 
+const PERIODS = [
+  { label: "24h", days: 1 },
+  { label: "7d",  days: 7 },
+  { label: "30d", days: 30 },
+  { label: "90d", days: 90 },
+] as const;
+
 export default function Analytics() {
   const { dark } = useTheme();
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [period, setPeriod] = useState<number>(30);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const res = await api.get<AnalyticsData>("/api/v1/analytics/");
+        const res = await api.get<AnalyticsData>(`/api/v1/analytics/?days=${period}`);
         setData(res.data);
       } catch { /* keep previous data */ }
     };
     fetchData();
     const interval = setInterval(fetchData, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [period]);
 
   if (!data) {
     return (
@@ -69,11 +77,28 @@ export default function Analytics() {
     <div className="space-y-6">
 
       {/* PAGE HEADER */}
-      <div>
-        <h1 className="text-2xl font-semibold text-secondary">Analytics</h1>
-        <p className="text-sm text-secondary-light mt-1">
-          Health metrics and incident history across all services
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-secondary">Analytics</h1>
+          <p className="text-sm text-secondary-light mt-1">
+            Health metrics and incident history across all services
+          </p>
+        </div>
+        <div className="flex gap-1 bg-neutral-light rounded-lg p-1 self-start sm:self-auto">
+          {PERIODS.map(({ label, days }) => (
+            <button
+              key={label}
+              onClick={() => setPeriod(days)}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                period === days
+                  ? "bg-surface text-secondary shadow-sm"
+                  : "text-secondary-light hover:text-secondary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* KPIs */}
@@ -188,7 +213,7 @@ export default function Analytics() {
       </div>
 
       {/* HEATMAP */}
-      <UptimeHeatmap />
+      <UptimeHeatmap days={period} />
     </div>
   );
 }
@@ -264,16 +289,17 @@ function tooltipColor(uptime: number | null): string {
   return "text-error";
 }
 
-function UptimeHeatmap() {
+function UptimeHeatmap({ days }: { days: number }) {
   const [heatmap, setHeatmap] = useState<HeatmapData | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.get<HeatmapData>("/api/v1/analytics/heatmap")
+    setHeatmap(null);
+    api.get<HeatmapData>(`/api/v1/analytics/heatmap?days=${days}`)
       .then((r) => setHeatmap(r.data))
       .catch(() => {});
-  }, []);
+  }, [days]);
 
   const monthLabels = useMemo(() => {
     if (!heatmap) return [];
@@ -293,8 +319,12 @@ function UptimeHeatmap() {
   return (
     <div className="bg-surface border border-neutral-medium rounded-xl p-5">
       <div className="mb-4">
-        <h2 className="text-sm font-semibold text-secondary">90-day uptime heatmap</h2>
-        <p className="text-xs text-secondary-light mt-0.5">Daily uptime per service — last 90 days</p>
+        <h2 className="text-sm font-semibold text-secondary">
+          {days === 1 ? "24h" : `${days}-day`} uptime heatmap
+        </h2>
+        <p className="text-xs text-secondary-light mt-0.5">
+          Daily uptime per service — last {days === 1 ? "24 hours" : `${days} days`}
+        </p>
       </div>
 
       {!heatmap ? (
@@ -303,7 +333,7 @@ function UptimeHeatmap() {
         <div className="h-24 flex items-center justify-center text-secondary-light text-sm">No services registered</div>
       ) : (
         <div ref={containerRef} className="overflow-x-auto">
-          <div style={{ minWidth: NAME_W + 90 * CELL_TOTAL }}>
+          <div style={{ minWidth: NAME_W + days * CELL_TOTAL }}>
 
             {/* Month labels */}
             <div className="relative h-4 mb-1" style={{ marginLeft: NAME_W }}>

@@ -10,6 +10,7 @@ interface StatusPage {
   service_ids: number[];
   logo_url?: string | null;
   primary_color?: string | null;
+  custom_domain?: string | null;
 }
 
 interface Service {
@@ -24,6 +25,7 @@ interface PageForm {
   service_ids: number[];
   logo_url: string;
   primary_color: string;
+  custom_domain: string;
 }
 
 const PRESET_COLORS = [
@@ -39,6 +41,7 @@ const emptyForm = (): PageForm => ({
   service_ids: [],
   logo_url: "",
   primary_color: "",
+  custom_domain: "",
 });
 
 export default function StatusPages() {
@@ -75,6 +78,7 @@ export default function StatusPages() {
       service_ids: page.service_ids,
       logo_url: page.logo_url ?? "",
       primary_color: page.primary_color ?? "",
+      custom_domain: page.custom_domain ?? "",
     });
     setShowForm(true);
   }
@@ -95,6 +99,7 @@ export default function StatusPages() {
       ...form,
       logo_url: form.logo_url.trim() || null,
       primary_color: form.primary_color || null,
+      custom_domain: form.custom_domain.trim() || null,
     };
     try {
       if (editing) {
@@ -194,6 +199,26 @@ export default function StatusPages() {
               placeholder="Real-time status of our services"
               className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
+          </div>
+
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">
+              Custom domain{" "}
+              <span className="opacity-60">(optional — e.g. status.yourcompany.com)</span>
+            </label>
+            <input
+              value={form.custom_domain}
+              onChange={(e) => setForm((p) => ({ ...p, custom_domain: e.target.value.toLowerCase().trim() }))}
+              placeholder="status.yourcompany.com"
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+            {form.custom_domain.trim() && (
+              <p className="mt-1 text-xs text-secondary-light">
+                Point a CNAME for <span className="font-mono">{form.custom_domain.trim()}</span> to
+                this server, then visit{" "}
+                <span className="font-mono">{form.custom_domain.trim()}/status</span> to see the page.
+              </p>
+            )}
           </div>
 
           {/* Branding */}
@@ -355,6 +380,11 @@ export default function StatusPages() {
                 >
                   View public page →
                 </a>
+                {page.custom_domain && (
+                  <p className="text-xs text-secondary-light mt-0.5 font-mono">
+                    {page.custom_domain}/status
+                  </p>
+                )}
               </div>
               <div className="flex gap-2 flex-shrink-0">
                 <button

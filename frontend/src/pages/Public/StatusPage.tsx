@@ -533,10 +533,15 @@ function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function StatusPage() {
-  const { slug } = useParams<{ slug: string }>();
+  const { slug } = useParams<{ slug?: string }>();
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState(false);
   const [, setTick] = useState(0);
+
+  // When no slug param is present, resolve by the current hostname (custom domain mode)
+  const apiUrl = slug
+    ? `/api/v1/public/status/${slug}`
+    : `/api/v1/public/by-domain/${window.location.hostname}`;
 
   useEffect(() => {
     document.body.style.overflow = "auto";
@@ -546,7 +551,7 @@ export default function StatusPage() {
   useEffect(() => {
     const fetchData = () => {
       api
-        .get(`/api/v1/public/status/${slug}`)
+        .get(apiUrl)
         .then((r) => setData(r.data))
         .catch(() => setError(true));
     };
@@ -557,7 +562,7 @@ export default function StatusPage() {
       clearInterval(refreshId);
       clearInterval(tickId);
     };
-  }, [slug]);
+  }, [apiUrl]);
 
   // Group services by first tag (ungrouped → key "")
   const groups = useMemo(() => {
@@ -638,7 +643,7 @@ export default function StatusPage() {
           )}
           <div>
             <a
-              href={`/api/v1/public/status/${slug}/feed.xml`}
+              href={slug ? `/api/v1/public/status/${slug}/feed.xml` : "#"}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 transition-colors"
@@ -757,7 +762,7 @@ export default function StatusPage() {
         )}
 
         {/* ── Subscribe form ──────────────────────────────────────── */}
-        <SubscribeForm slug={slug!} />
+        {slug && <SubscribeForm slug={slug} />}
 
         {/* ── Legend + footer ─────────────────────────────────────── */}
         <div className="flex flex-col items-center gap-2">

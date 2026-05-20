@@ -171,6 +171,7 @@ class StatusPageCreate(BaseModel):
     service_ids: List[int] = []
     logo_url: Optional[str] = None
     primary_color: Optional[str] = None
+    custom_domain: Optional[str] = None
 
 
 class StatusPagePublic(BaseModel):
@@ -181,3 +182,4 @@ class StatusPagePublic(BaseModel):
     service_ids: List[int]
     logo_url: Optional[str] = None
     primary_color: Optional[str] = None
+    custom_domain: Optional[str] = None

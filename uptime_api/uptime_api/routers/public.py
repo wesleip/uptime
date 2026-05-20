@@ -90,14 +90,7 @@ async def service_badge(service_id: int, db: AsyncSession = Depends(get_db)):
 
 # ── Public status page ────────────────────────────────────────────────────────
 
-@router.get("/status/{slug}")
-async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(StatusPageORM).where(StatusPageORM.slug == slug)
-    )
-    page = result.scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=404, detail="Status page not found")
+async def _status_page_response(page: StatusPageORM, db: AsyncSession) -> dict:
 
     service_ids = page.service_ids or []
     now_utc = datetime.now(timezone.utc)
@@ -283,6 +276,26 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
         "past_maintenance":      past_maintenance,
         "generated_at":          now_utc.isoformat(),
     }
+
+
+@router.get("/status/{slug}")
+async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.slug == slug))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+    return await _status_page_response(page, db)
+
+
+@router.get("/by-domain/{domain:path}")
+async def public_status_page_by_domain(domain: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(StatusPageORM).where(StatusPageORM.custom_domain == domain)
+    )
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="No status page configured for this domain")
+    return await _status_page_response(page, db)
 
 
 # ── Subscriber notifications ──────────────────────────────────────────────────

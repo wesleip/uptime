@@ -204,7 +204,7 @@ SPRINT B — STATUS PAGE (conversão e visibilidade)
      - Frontend: formulário de inscrição no rodapé da status page
        pública.
 
-[TODO] F7  Custom domain na Status Page                             [G] ★★★★☆
+[DONE] F7  Custom domain na Status Page                             [G] ★★★★☆
      - Ex: status.suaempresa.com → nginx resolve pelo Host header
        em vez do slug.
      - Backend: campo custom_domain em StatusPageORM, middleware que

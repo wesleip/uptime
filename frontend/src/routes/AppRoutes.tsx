@@ -24,6 +24,7 @@ export default function AppRoutes() {
       <Route path="/setup" element={<Setup />} />
       <Route path="/change-password" element={<ChangePassword />} />
       <Route path="/status/:slug" element={<StatusPage />} />
+      <Route path="/status" element={<StatusPage />} />
 
       <Route element={<PrivateRoute />}>
         <Route path="/kiosk" element={<KioskDashboard />} />

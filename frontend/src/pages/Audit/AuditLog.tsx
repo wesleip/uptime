@@ -6,6 +6,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconFilter,
+  IconDownload,
 } from "@tabler/icons-react";
 import api from "../../services/api";
 
@@ -182,6 +183,22 @@ export default function AuditLog() {
     setOffset(0);
   }
 
+  async function exportCsv() {
+    const params = new URLSearchParams();
+    if (filterAction) params.set("action", filterAction);
+    if (filterUser)   params.set("user_id", filterUser);
+    if (filterSince)  params.set("since", new Date(filterSince).toISOString());
+    if (filterUntil)  params.set("until", new Date(filterUntil).toISOString());
+
+    const res = await api.get(`/api/v1/audit/export?${params}`, { responseType: "blob" });
+    const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = res.headers["content-disposition"]?.match(/filename=(.+)/)?.[1] ?? "audit_log.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
   const currentPage = Math.floor(offset / LIMIT) + 1;
 
@@ -213,6 +230,13 @@ export default function AuditLog() {
             {(filterAction || filterUser || filterSince || filterUntil) && (
               <span className="ml-1 w-1.5 h-1.5 rounded-full bg-primary" />
             )}
+          </button>
+          <button
+            onClick={exportCsv}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-medium bg-surface text-secondary-light hover:text-secondary hover:bg-surface-hover text-sm transition-colors"
+          >
+            <IconDownload size={14} />
+            Export CSV
           </button>
           <button
             onClick={load}

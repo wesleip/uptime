@@ -1,12 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pydantic import BaseModel
 from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
+from uptime_api.limiter import limiter
 from uptime_api.database.models import (
     AuditLogORM,
     CheckORM,
@@ -177,7 +178,9 @@ class ImportResult(BaseModel):
 
 
 @router.post("/import", response_model=ImportResult, status_code=status.HTTP_200_OK)
+@limiter.limit("10/minute")
 async def import_services(
+    request: Request,
     payload: ImportServicesPayload,
     db: AsyncSession = Depends(get_db),
     current_user: UserORM = Depends(require_admin),

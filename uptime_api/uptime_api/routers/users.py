@@ -1,10 +1,11 @@
 import bcrypt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
 from uptime_api.database.models import UserORM
+from uptime_api.limiter import limiter
 from uptime_api.schemas.users import (
     AdminSetPasswordSchema,
     ChangePasswordSchema,
@@ -33,7 +34,9 @@ def _to_public(u: UserORM) -> UserPublicSchema:
     status_code=status.HTTP_201_CREATED,
     response_model=UserPublicSchema,
 )
+@limiter.limit("20/minute")
 async def create_user(
+    request: Request,
     user: UserSchema,
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(require_admin),

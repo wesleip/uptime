@@ -3,12 +3,13 @@ import io
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import get_current_user, get_db
+from uptime_api.limiter import limiter
 from uptime_api.database.models import (
     CheckORM,
     EventORM,
@@ -20,7 +21,9 @@ router = APIRouter()
 
 
 @router.get("/")
+@limiter.limit("60/minute")
 async def get_analytics(
+    request: Request,
     days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(get_current_user),
@@ -168,7 +171,9 @@ async def get_analytics(
 
 
 @router.get("/export")
+@limiter.limit("30/minute")
 async def export_analytics(
+    request: Request,
     days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(get_current_user),
@@ -252,7 +257,9 @@ async def export_analytics(
 
 
 @router.get("/heatmap")
+@limiter.limit("60/minute")
 async def get_heatmap(
+    request: Request,
     days: int = Query(30, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(get_current_user),

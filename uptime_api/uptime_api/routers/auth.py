@@ -1,7 +1,7 @@
 import os
 
 import bcrypt
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uptime_api.auth.dependencies import get_db
 from uptime_api.auth.jwt import create_access_token
 from uptime_api.database.models import UserORM
+from uptime_api.limiter import limiter
 
 router = APIRouter()
 
@@ -52,7 +53,8 @@ def _user_dict(user: UserORM) -> dict:
 
 
 @router.post("/login")
-async def login(data: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/minute")
+async def login(request: Request, data: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(UserORM).where(UserORM.email == data.email))
     user = result.scalar_one_or_none()
     if user is None or not bcrypt.checkpw(
@@ -78,7 +80,8 @@ async def setup_status(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/setup", status_code=status.HTTP_201_CREATED)
-async def setup(data: SetupRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/minute")
+async def setup(request: Request, data: SetupRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(func.count()).select_from(UserORM))
     if result.scalar_one() > 0:
         raise HTTPException(status_code=409, detail="Setup already completed")

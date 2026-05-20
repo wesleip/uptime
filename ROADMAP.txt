@@ -35,7 +35,7 @@ BLOCO 1 — SEGURANÇA CRÍTICA
        nas três funções.
      - Referência: uptime_api/uptime_api/routers/services.py ~514-580
 
-[TODO] S3  Zero rate limiting em toda a aplicação                   [M] CRÍTICO
+[DONE] S3  Zero rate limiting em toda a aplicação                   [M] CRÍTICO
      - Nenhum endpoint possui throttling. Login pode ser atacado por
        força bruta sem limite. Import em massa pode ser abusado.
        Endpoints de analytics podem ser varridos continuamente.

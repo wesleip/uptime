@@ -3,10 +3,15 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from uptime_api.database.init_db import init_db
+from uptime_api.limiter import limiter
 from uptime_api.routers import alerts, analytics, apikeys, audit, auth, events, groups, public, services, settings, users
 from uptime_api.services.monitor import monitor_loop
 
@@ -50,6 +55,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 _origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
 app.add_middleware(

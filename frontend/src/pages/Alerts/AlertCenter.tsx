@@ -11,6 +11,9 @@ import {
   IconVolume3,
   IconShieldOff,
   IconRefresh,
+  IconChevronDown,
+  IconChevronUp,
+  IconHistory,
 } from "@tabler/icons-react";
 import api from "../../services/api";
 
@@ -487,22 +490,75 @@ function AlertRules({ services }: { services: Service[] }) {
 /* ================================================================
    SILENCES TAB
    ================================================================ */
+function SilenceTable({
+  silences,
+  onDelete,
+  emptyMessage,
+}: {
+  silences: Silence[];
+  onDelete: (id: number) => void;
+  emptyMessage: string;
+}) {
+  if (silences.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-20 gap-1.5 text-secondary-light">
+        <IconShieldOff size={20} className="opacity-40" />
+        <p className="text-sm">{emptyMessage}</p>
+      </div>
+    );
+  }
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-neutral-medium bg-neutral-light/40">
+          <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Scope</th>
+          <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Reason</th>
+          <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Starts</th>
+          <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Ends</th>
+          <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Created by</th>
+          <th className="px-4 py-2.5 text-right text-xs font-medium text-secondary-light">Actions</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-neutral-medium">
+        {silences.map((s) => (
+          <tr key={s.id} className="hover:bg-surface-hover transition-colors">
+            <td className="px-4 py-3 font-medium text-secondary">
+              {s.service_name ?? <span className="italic text-secondary-light">Global</span>}
+            </td>
+            <td className="px-4 py-3 text-secondary-light">{s.reason ?? "—"}</td>
+            <td className="px-4 py-3 text-secondary-light text-xs">{fmtDate(s.starts_at)}</td>
+            <td className="px-4 py-3 text-secondary-light text-xs">
+              {s.ends_at ? fmtDate(s.ends_at) : <span className="italic">Indefinite</span>}
+            </td>
+            <td className="px-4 py-3 text-secondary-light">{s.created_by ?? "—"}</td>
+            <td className="px-4 py-3 text-right">
+              <button
+                onClick={() => onDelete(s.id)}
+                className="p-1.5 rounded-lg text-secondary-light hover:text-error hover:bg-error/10 transition-colors"
+                title="Remove silence"
+              >
+                <IconX size={15} />
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Silences({ services }: { services: Service[] }) {
   const [silences, setSilences] = useState<Silence[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [form, setForm] = useState({
-    service_id: "",
-    ends_at: "",
-    reason: "",
-  });
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [form, setForm] = useState({ service_id: "", ends_at: "", reason: "" });
   const [saving, setSaving] = useState(false);
 
   async function load() {
     setLoading(true);
     try {
-      const res = await api.get(`/api/v1/alerts/silences/${activeOnly ? "?active_only=true" : ""}`);
+      const res = await api.get("/api/v1/alerts/silences/");
       setSilences(res.data.silences);
     } catch {
       toast.error("Failed to load silences");
@@ -511,7 +567,7 @@ function Silences({ services }: { services: Service[] }) {
     }
   }
 
-  useEffect(() => { load(); }, [activeOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -543,29 +599,27 @@ function Silences({ services }: { services: Service[] }) {
     }
   }
 
-  const nowISO = new Date(Date.now() + 60000).toISOString().slice(0, 16);
+  const active   = silences.filter((s) => s.is_active);
+  const expired  = silences.filter((s) => !s.is_active);
+  const nowISO   = new Date(Date.now() + 60000).toISOString().slice(0, 16);
 
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-secondary-light">
           Silences suppress alert notifications for a service or globally during a time window.
         </p>
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-secondary-light cursor-pointer">
-            <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} className="rounded" />
-            Active only
-          </label>
-          <button
-            onClick={() => setShowForm((p) => !p)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
-          >
-            <IconPlus size={15} />
-            New Silence
-          </button>
-        </div>
+        <button
+          onClick={() => setShowForm((p) => !p)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors flex-shrink-0"
+        >
+          <IconPlus size={15} />
+          New Silence
+        </button>
       </div>
 
+      {/* Create form */}
       {showForm && (
         <form onSubmit={create} className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
           <p className="text-sm font-medium text-secondary">New Silence</p>
@@ -615,55 +669,54 @@ function Silences({ services }: { services: Service[] }) {
         </form>
       )}
 
-      <div className="rounded-xl border border-neutral-medium overflow-hidden bg-surface">
-        {loading ? (
-          <div className="flex items-center justify-center h-24 text-secondary-light text-sm">Loading...</div>
-        ) : silences.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-24 gap-2 text-secondary-light">
-            <IconShieldOff size={24} className="opacity-40" />
-            <p className="text-sm">No silences configured</p>
+      {/* Active silences */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-xs font-semibold text-secondary uppercase tracking-wide">
+            Active silences
+            {active.length > 0 && (
+              <span className="ml-2 px-1.5 py-0.5 rounded-full bg-warning/15 text-warning text-[10px] font-bold">
+                {active.length}
+              </span>
+            )}
+          </h3>
+          <button onClick={load} className="p-1 rounded-lg text-secondary-light hover:text-secondary hover:bg-surface-hover transition-colors">
+            <IconRefresh size={14} />
+          </button>
+        </div>
+        <div className="rounded-xl border border-neutral-medium overflow-hidden bg-surface">
+          {loading ? (
+            <div className="flex items-center justify-center h-20 text-secondary-light text-sm">Loading...</div>
+          ) : (
+            <SilenceTable silences={active} onDelete={deleteSilence} emptyMessage="No active silences" />
+          )}
+        </div>
+      </div>
+
+      {/* Silence history (expired) */}
+      <div>
+        <button
+          onClick={() => setHistoryOpen((p) => !p)}
+          className="flex items-center gap-2 w-full text-left mb-2 group"
+        >
+          <IconHistory size={14} className="text-secondary-light" />
+          <h3 className="text-xs font-semibold text-secondary uppercase tracking-wide flex-1">
+            Silence history
+            {expired.length > 0 && (
+              <span className="ml-2 px-1.5 py-0.5 rounded-full bg-neutral-medium text-secondary-light text-[10px] font-bold">
+                {expired.length}
+              </span>
+            )}
+          </h3>
+          {historyOpen
+            ? <IconChevronUp size={14} className="text-secondary-light group-hover:text-secondary transition-colors" />
+            : <IconChevronDown size={14} className="text-secondary-light group-hover:text-secondary transition-colors" />}
+        </button>
+
+        {historyOpen && (
+          <div className="rounded-xl border border-neutral-medium overflow-hidden bg-surface opacity-80">
+            <SilenceTable silences={expired} onDelete={deleteSilence} emptyMessage="No expired silences" />
           </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-neutral-medium bg-neutral-light/40">
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Scope</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Reason</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Starts</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Ends</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Created by</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Status</th>
-                <th className="px-4 py-2.5 text-right text-xs font-medium text-secondary-light">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-medium">
-              {silences.map((s) => (
-                <tr key={s.id} className="hover:bg-surface-hover transition-colors">
-                  <td className="px-4 py-3 font-medium text-secondary">
-                    {s.service_name ?? <span className="italic text-secondary-light">Global</span>}
-                  </td>
-                  <td className="px-4 py-3 text-secondary-light">{s.reason ?? "—"}</td>
-                  <td className="px-4 py-3 text-secondary-light text-xs">{fmtDate(s.starts_at)}</td>
-                  <td className="px-4 py-3 text-secondary-light text-xs">
-                    {s.ends_at ? fmtDate(s.ends_at) : <span className="italic">Indefinite</span>}
-                  </td>
-                  <td className="px-4 py-3 text-secondary-light">{s.created_by ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    {s.is_active
-                      ? <span className="text-xs px-2 py-0.5 rounded-full bg-warning/10 text-warning border border-warning/20">Active</span>
-                      : <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-medium/50 text-secondary-light border border-neutral-medium">Expired</span>}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => deleteSilence(s.id)}
-                      className="p-1.5 rounded-lg text-secondary-light hover:text-error hover:bg-error/10 transition-colors"
-                      title="Remove silence">
-                      <IconX size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         )}
       </div>
     </div>

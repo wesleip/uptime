@@ -18,12 +18,14 @@ uptime/
     │   ├── auth/           # JWT, dependências de autenticação
     │   ├── database/       # Engine SQLAlchemy, modelos ORM
     │   ├── limiter.py      # Instância SlowAPI compartilhada
-    │   ├── migrations/     # Alembic (versionamento de schema)
+    │   ├── migrations/     # Alembic (versionamento de schema, 0001–0027)
     │   ├── routers/        # Um arquivo por domínio de recurso
     │   ├── schemas/        # Pydantic schemas de request/response
     │   ├── services/
     │   │   └── monitor.py  # Loop de monitoramento assíncrono
     │   └── utils/
+    │       ├── audit.py    # Helper de auditoria compartilhado
+    │       ├── deps.py     # Validação de dependências circulares
     │       └── ssrf.py     # Validação SSRF para URLs de webhook
     ├── docs/               # Esta documentação (MkDocs)
     └── mkdocs.yml
@@ -37,17 +39,24 @@ O arquivo `services/monitor.py` contém a função `monitor_loop()`, lançada co
 
 ```
 monitor_loop()
-  └─ _tick()  ← chamado a cada segundo
-       ├─ Carrega configurações e snapshots de serviços do banco
-       ├─ Filtra serviços que estão no prazo de verificação
-       ├─ Dispara checks em paralelo (asyncio.gather):
-       │    ├─ _do_check()  → HTTP / TCP / Ping / DNS / WebSocket
-       │    ├─ _check_ssl() → validade do certificado TLS
-       │    └─ _check_domain() → validade do domínio
-       ├─ Calcula novo status via calculate_status()
-       ├─ Aplica detecção de anomalia (se habilitada)
-       ├─ Persiste CheckORM e EventORM no banco
-       └─ Dispara _notify() se houve mudança de status
+  ├─ _tick()  ← chamado a cada segundo
+  │    ├─ Carrega configurações e snapshots de serviços do banco
+  │    ├─ _check_heartbeat_timeouts() — verifica timeout de serviços HEARTBEAT
+  │    ├─ Filtra serviços não-HEARTBEAT que estão no prazo de verificação
+  │    ├─ Dispara checks em paralelo (asyncio.gather):
+  │    │    ├─ _do_check()  → HTTP / TCP / ICMP / DNS / WebSocket
+  │    │    ├─ _check_ssl() → validade do certificado TLS
+  │    │    └─ _check_domain() → validade do domínio
+  │    ├─ Calcula novo status via calculate_status()
+  │    ├─ Aplica detecção de anomalia (se habilitada)
+  │    ├─ Persiste CheckORM e EventORM no banco
+  │    └─ Dispara _notify() + _notify_subscribers() se houve mudança de status
+  │
+  ├─ _advance_recurring_windows()  ← a cada 5 minutos
+  │    └─ Gera próxima ocorrência de janelas de manutenção recorrentes
+  │
+  └─ _purge_old_checks()  ← a cada 24 horas
+       └─ Remove checks mais antigos que check_retention_days
 ```
 
 ### Tipos de check suportados
@@ -56,22 +65,39 @@ monitor_loop()
 |------|----------------------|-----------|
 | HTTP/HTTPS | `HTTP` | Requisição HTTP com verificação de status code e keyword |
 | TCP | `TCP` | Conexão TCP raw (porta configurável) |
-| Ping (ICMP) | `PING` | Ping via subprocess |
+| Ping (ICMP) | `ICMP` | Ping via subprocess (avg de 3 pacotes) |
 | DNS | `DNS` | Resolução de registro DNS com valor esperado |
-| WebSocket | `WEBSOCKET` | Conexão WS e medição de latência |
+| WebSocket | `WEBSOCKET` | Conexão WS/WSS e medição de latência |
+| Heartbeat | `HEARTBEAT` | Monitoramento passivo — serviço faz POST a uma URL única; timeout → DOWN |
+
+### Heartbeat timeout
+
+Para serviços do tipo `HEARTBEAT`, `_check_heartbeat_timeouts()` é chamado a cada tick:
+
+- Se `now - last_ping > check_interval` → status `DOWN` + evento
+- Se status estava `DOWN`/`DEGRADED` e ping recente → status `UP` + evento
+- O check HTTP/TCP não é executado para esses serviços
+
+### Janelas de manutenção recorrentes
+
+`_advance_recurring_windows()` roda a cada 5 minutos:
+
+1. Busca janelas com `recurrence_rule IS NOT NULL` que expiraram nos últimos 10 minutos
+2. Usa `dateutil.rrulestr(rule, dtstart=start_at).after(start_at)` para calcular a próxima ocorrência
+3. Cria nova janela com a mesma duração e regra
+4. Remove a regra da janela expirada para evitar reprocessamento
 
 ---
 
 ## Modelos de status
 
-Cada serviço tem um dos seguintes status:
-
 | Status | Significado |
 |--------|-------------|
 | `UP` | Serviço respondendo dentro dos thresholds de latência |
 | `DEGRADED` | Latência alta ou falhas intermitentes |
-| `DOWN` | Falhas consecutivas acima do threshold |
+| `DOWN` | Falhas consecutivas acima do threshold (ou timeout de heartbeat) |
 | `MAINTENANCE` | Dentro de uma janela de manutenção configurada |
+| `PAUSED` | Monitoramento suspenso manualmente |
 
 ---
 
@@ -83,16 +109,11 @@ Rotas admin exigem adicionalmente a dependência `require_admin`. Contas desativ
 
 ### Validações de startup
 
-Na inicialização, a aplicação verifica e recusa subir se:
+Na inicialização, a aplicação recusa subir se:
 
 - `SECRET_KEY` não estiver definida
 - `SECRET_KEY` tiver menos de 32 caracteres
 - `SECRET_KEY` for um valor padrão conhecido (`changeme`, `secret`, `change-me-in-production-please` etc.)
-
-Avisos de configuração insegura são emitidos nos logs quando:
-- `DATABASE_URL` usa credenciais padrão (`uptime:uptime`)
-- `COOKIE_INSECURE=true` está ativo (HTTP sem Secure)
-- `ALLOWED_ORIGINS` contém `*`
 
 ### Rate limiting
 
@@ -112,30 +133,31 @@ Respostas acima do limite retornam `429 Too Many Requests`.
 
 ### Proteção SSRF
 
-URLs de webhook (Slack, Discord, webhook genérico) são validadas em `utils/ssrf.py` tanto no schema Pydantic (request time) quanto em `_send_webhook` (runtime):
+URLs de webhook são validadas em `utils/ssrf.py` no schema Pydantic (request time) e em `_send_webhook` (runtime):
 
 - Obrigam uso de `https://`
-- Resolvem o hostname e rejeitam IPs em faixas privadas/reservadas: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` (AWS metadata), `100.64.0.0/10` e equivalentes IPv6
+- Resolvem o hostname e rejeitam IPs em faixas privadas: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10` e equivalentes IPv6
 
 ---
 
 ## Banco de dados
 
-Schema gerenciado com **Alembic**. Principais tabelas:
+Schema gerenciado com **Alembic** (migrations `0001`–`0027`). Principais tabelas:
 
 | Tabela | Conteúdo |
 |--------|----------|
 | `users` | Contas de usuário (`is_active` para soft deactivation) |
 | `api_keys` | Chaves de API por usuário |
-| `services` | Serviços monitorados |
+| `services` | Serviços monitorados (`heartbeat_token`, `last_ping` para tipo HEARTBEAT) |
 | `service_groups` | Grupos de serviços |
 | `checks` | Histórico de verificações (status + latência) |
-| `events` | Mudanças de status (log de eventos) |
-| `incidents` | Incidentes com updates de status |
+| `events` | Mudanças de status — índice em `service_id` |
+| `incidents` | Incidentes com updates de status (máx. 100 updates por incidente) |
 | `alert_rules` | Regras de alerta por serviço |
 | `alert_silences` | Períodos de silêncio de alertas |
 | `alerts` | Alertas ativos e resolvidos |
 | `settings` | Configuração global (singleton, id=1) |
-| `maintenance_windows` | Janelas de manutenção |
-| `status_pages` | Páginas de status públicas |
+| `maintenance_windows` | Janelas de manutenção (`recurrence_rule` para recorrência iCal) |
+| `status_pages` | Páginas de status (`custom_domain`, `password_hash`) |
+| `status_page_subscribers` | Assinantes de e-mail por status page |
 | `audit_log` | Log de auditoria de ações administrativas |

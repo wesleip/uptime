@@ -97,7 +97,7 @@ Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
 | GET | `/api/v1/services/{id}/maintenance` | user | Listar janelas de manutenção |
-| POST | `/api/v1/services/{id}/maintenance` | admin | Criar janela de manutenção |
+| POST | `/api/v1/services/{id}/maintenance` | admin | Criar janela (campo `recurrence_rule` opcional — RRULE iCal) |
 | DELETE | `/api/v1/services/{id}/maintenance/{wid}` | admin | Excluir janela |
 
 ### Incidentes
@@ -106,10 +106,10 @@ Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
 |--------|----------|------|-----------|
 | GET | `/api/v1/services/{id}/incidents` | user | Listar incidentes |
 | POST | `/api/v1/services/{id}/incidents` | admin | Criar incidente manual |
-| POST | `/api/v1/services/{id}/incidents/{iid}/updates` | admin | Adicionar update ao incidente |
+| POST | `/api/v1/services/{id}/incidents/{iid}/updates` | admin | Adicionar update (máx. 100 por incidente) |
 | POST | `/api/v1/services/{id}/incidents/{iid}/resolve` | admin | Resolver incidente |
 
-### Status Pages de serviços
+### Status Pages (admin)
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
@@ -117,6 +117,12 @@ Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
 | POST | `/api/v1/services/status-pages` | admin | Criar status page |
 | PUT | `/api/v1/services/status-pages/{pid}` | admin | Editar status page |
 | DELETE | `/api/v1/services/status-pages/{pid}` | admin | Excluir status page |
+
+Campos aceitos em criação/edição: `slug`, `title`, `description`, `service_ids`, `logo_url`, `primary_color`, `custom_domain`, `password`.
+
+> - `password: null` — mantém senha existente (no update)
+> - `password: ""` — remove a senha
+> - `password: "valor"` — define/substitui senha (bcrypt)
 
 ---
 
@@ -188,19 +194,46 @@ Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
 | POST | `/api/v1/users/` | admin | Criar usuário |
 | PUT | `/api/v1/users/{id}` | admin | Editar usuário |
 | DELETE | `/api/v1/users/{id}` | admin | Excluir usuário (hard delete) |
-| POST | `/api/v1/users/{id}/deactivate` | admin | Desativar conta (soft deactivation — bloqueia login sem excluir) |
+| POST | `/api/v1/users/{id}/deactivate` | admin | Desativar conta (soft — bloqueia login sem excluir) |
 | POST | `/api/v1/users/{id}/reactivate` | admin | Reativar conta desativada |
 | PUT | `/api/v1/users/me/password` | user | Trocar própria senha |
 | PUT | `/api/v1/users/{id}/password` | admin | Redefinir senha de outro usuário |
 
 ---
 
-## Status Pages (público)
+## Status Pages (público — sem autenticação)
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/public/status/{slug}` | none | Dados da Status Page (serviços, uptime, incidentes) |
-| GET | `/api/v1/public/status/{slug}/feed.xml` | none | Atom 1.0 feed de eventos de status (Cache-Control: 60 s) |
+| GET | `/api/v1/public/status/{slug}` | none | Dados da Status Page (`?p=senha` para páginas protegidas) |
+| GET | `/api/v1/public/by-domain/{domain}` | none | Mesmos dados, lookup por `custom_domain` |
+| GET | `/api/v1/public/status/{slug}/feed.xml` | none | Atom 1.0 feed de eventos (Cache-Control: 60 s) |
+| POST | `/api/v1/public/status/{slug}/subscribe` | none | Inscrever e-mail para notificações |
+| GET | `/api/v1/public/status/{slug}/confirm/{token}` | none | Confirmar inscrição |
+| GET | `/api/v1/public/status/{slug}/unsubscribe/{token}` | none | Cancelar inscrição |
+
+**Proteção por senha:**
+
+| Situação | Status |
+|----------|--------|
+| Página protegida, sem `?p=` | `401 {"detail": "password_required"}` |
+| Senha incorreta | `403 {"detail": "Incorrect password"}` |
+| Senha correta | `200` com dados normais |
+
+---
+
+## Heartbeat (público — sem autenticação)
+
+```http
+POST /api/v1/public/heartbeat/{token}
+```
+
+Registra o ping de um serviço do tipo Heartbeat. O token é gerado automaticamente na criação do serviço e exibido em Service Details.
+
+**Resposta:**
+```json
+{"ok": true, "service": "Backup diário", "status": "UP"}
+```
 
 ---
 
@@ -210,7 +243,17 @@ Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
 |--------|----------|------|-----------|
 | GET | `/api/v1/events/` | user | Log de eventos de status |
 | GET | `/api/v1/audit/` | admin | Log de auditoria de ações administrativas |
-| GET | `/api/v1/audit/export` | user | Exportar log de auditoria em CSV (filtros: `action`, `user_id`, `since`, `until`) |
+| GET | `/api/v1/audit/export` | user | Exportar log em CSV (filtros: `action`, `user_id`, `since`, `until`) |
+
+---
+
+## Badge (público)
+
+```http
+GET /api/v1/public/badge/{service_id}
+```
+
+Retorna um badge SVG com o status atual do serviço. Útil para embutir em READMEs.
 
 ---
 

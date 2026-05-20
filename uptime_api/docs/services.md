@@ -7,12 +7,10 @@ A página **Services** (`/list-services`) é o centro operacional do sistema. Ex
 ## Criar um serviço
 
 1. Clique em **+ Add Service**
-2. Preencha os campos obrigatórios:
-   - **Name** — nome descritivo
-   - **URL / Host** — endereço a monitorar
-   - **Monitor type** — HTTP, TCP, Ping, DNS ou WebSocket
-3. Configure opções avançadas conforme necessário
-4. Clique em **Save**
+2. Selecione o **Monitor type**
+3. Preencha os campos obrigatórios (nome, URL/host — exceto Heartbeat)
+4. Configure opções avançadas conforme necessário
+5. Clique em **Save**
 
 ---
 
@@ -25,7 +23,7 @@ Realiza uma requisição HTTP ao endpoint configurado.
 | Campo | Descrição |
 |-------|-----------|
 | Method | GET, POST, PUT, DELETE, HEAD |
-| Expected status codes | Lista de códigos HTTP aceitos como sucesso (ex.: `[200, 201]`). Vazio = qualquer 2xx |
+| Expected status codes | Lista de códigos aceitos como sucesso (ex.: `[200, 201]`). Vazio = qualquer 2xx |
 | Keyword | Texto obrigatório no body da resposta |
 | Request headers | Headers adicionais (JSON) |
 | Request body | Body para métodos POST/PUT |
@@ -49,12 +47,40 @@ Resolve um registro DNS e compara com o valor esperado.
 
 | Campo | Descrição |
 |-------|-----------|
-| DNS record type | A, AAAA, CNAME, MX, TXT |
-| Expected IP/value | Valor esperado na resposta |
+| DNS record type | A, AAAA |
+| Expected IP | Valor esperado na resposta (opcional — deixe em branco para checar apenas a resolução) |
 
 ### WebSocket
 
 Conecta ao endpoint WS/WSS e mede a latência de handshake.
+
+### Heartbeat
+
+Monitoramento passivo para cron jobs, backups, ETLs e scripts noturnos — sem necessidade de acesso externo ao servidor.
+
+**Como funciona:**
+
+1. Crie um serviço com tipo **Heartbeat**
+2. Uma URL única (token) é gerada automaticamente e exibida em Service Details
+3. Configure seu job para fazer `POST` a essa URL a cada execução bem-sucedida
+4. Se nenhum ping chegar dentro do **check interval**, o serviço vai **DOWN** e os alertas são disparados normalmente
+
+**Ping URL:**
+```
+POST /api/v1/public/heartbeat/{token}
+```
+
+Retorna `{"ok": true, "service": "...", "status": "UP"}`. Não requer autenticação.
+
+**Exemplo de uso (cron bash):**
+```bash
+# Executar backup e sinalizar sucesso
+/usr/local/bin/backup.sh && \
+  curl -s -X POST https://uptime.suaempresa.com/api/v1/public/heartbeat/SEU_TOKEN
+```
+
+> O token é exibido em Service Details → card "Heartbeat URL" com botão **Copy**.
+> O campo **Last ping** mostra a data/hora do último ping recebido.
 
 ---
 
@@ -65,7 +91,7 @@ Cada serviço herda os thresholds globais mas pode ter sobrescritas individuais:
 | Campo | Padrão | Significado |
 |-------|--------|-------------|
 | UP latency | 200 ms | Abaixo disso → UP |
-| DEGRADED latency | 800 ms | Acima do UP e abaixo disso → DEGRADED |
+| DEGRADED latency | 800 ms | Entre UP e DEGRADED → DEGRADED |
 | — | — | Acima do DEGRADED → DOWN |
 
 Configure thresholds individuais na aba **Advanced** do formulário de serviço.
@@ -76,11 +102,40 @@ Configure thresholds individuais na aba **Advanced** do formulário de serviço.
 
 | Campo | Padrão global | Descrição |
 |-------|---------------|-----------|
-| Check interval | 10 s | Frequência de verificação |
+| Check interval | 10 s | Frequência de verificação (para Heartbeat: prazo máximo entre pings) |
 | Timeout | 5 s | Timeout por tentativa |
 | Max retries | 3 | Tentativas antes de marcar falha |
 
-Serviços com sobrescritas individuais são sinalizados em Settings → Monitoring.
+---
+
+## Janelas de manutenção
+
+Agende downtime planejado para suprimir alertas durante intervenções.
+
+### Criar uma janela
+
+Em Service Details → **Maintenance Windows** → **+ Schedule**:
+
+| Campo | Descrição |
+|-------|-----------|
+| Title | Nome da janela (ex.: "Upgrade de banco") |
+| Start / End | Data e hora de início e fim |
+| Description | Contexto opcional |
+| Recurrence | Frequência de repetição (veja abaixo) |
+
+### Recorrência
+
+Janelas de manutenção podem ser configuradas como **recorrentes** usando regras iCal RRULE:
+
+| Preset | Regra gerada |
+|--------|-------------|
+| None | Janela única |
+| Daily | `FREQ=DAILY` |
+| Weekly (same day) | `FREQ=WEEKLY` |
+| Monthly (same date) | `FREQ=MONTHLY` |
+| Yearly (same date) | `FREQ=YEARLY` |
+
+**Comportamento:** quando uma janela recorrente expira, o monitor loop gera automaticamente a próxima ocorrência (mesma duração, mesma regra) dentro de 5 minutos após o término. A janela expirada perde a regra (não é reprocessada). Janelas recorrentes exibem o badge **recurring** em Service Details.
 
 ---
 
@@ -103,16 +158,17 @@ A página de detalhes (`/service-details/:id`) exibe:
 - Serviços dos quais este depende e serviços que dependem dele
 - Configuração SSL e validade do domínio
 - Janelas de manutenção e incidentes
+- URL de heartbeat (para serviços do tipo Heartbeat)
 
 ### Dependências
 
-Um serviço pode declarar `depends_on` para outro. Se o serviço pai cair, os dependentes são marcados como **AFFECTED**.
+Um serviço pode declarar `depends_on` para outro. Se o serviço pai cair, os dependentes são marcados como **AFFECTED**. Dependências circulares são rejeitadas na criação/edição.
 
 ---
 
 ## Importação em massa
 
-Clique em **Import** (ao lado de Groups no header) para abrir o modal de importação.
+Clique em **Import** para abrir o modal de importação.
 
 Formatos suportados:
 
@@ -124,22 +180,19 @@ My API,https://api.example.com,HTTP,"api,prod",99.9,high,,
 DB Server,db.internal,TCP,,,,5432,Primary database
 ```
 
-Colunas obrigatórias: `name`, `url`. Demais são opcionais.
+Colunas obrigatórias: `name`. Para Heartbeat, `url` pode ser omitida.
 
 ### JSON
 
 ```json
 [
   { "name": "My API", "url": "https://api.example.com", "monitor_type": "HTTP", "tags": ["api"], "sla_target": 99.9, "priority": "high" },
-  { "name": "DB Server", "url": "db.internal", "monitor_type": "TCP", "tcp_port": 5432 }
+  { "name": "DB Server", "url": "db.internal", "monitor_type": "TCP", "tcp_port": 5432 },
+  { "name": "Backup job", "monitor_type": "HEARTBEAT" }
 ]
 ```
 
-O modal exibe um preview antes de confirmar. Após a importação, erros por linha (se houver) são listados.
-
-**Endpoint**: `POST /api/v1/services/import` — aceita `{ "services": [...] }` e retorna `{ "created": N, "errors": [...] }`.
-
-> **Rate limit:** 10 req/min por IP (requer admin).
+> **Rate limit:** `POST /api/v1/services/import` — 10 req/min por IP (requer admin).
 
 ---
 
@@ -151,8 +204,6 @@ Serviços podem ser organizados em grupos para filtragem visual no Dashboard. Gr
 
 ## Prioridade
 
-Cada serviço possui um campo `priority` que indica sua criticidade operacional. A prioridade influencia a ordenação da lista e a aparência visual dos cards.
-
 | Nível | Valor | Borda do card | Badge |
 |-------|-------|---------------|-------|
 | Crítico | `critical` | Vermelho | "Critical" (vermelho) |
@@ -160,11 +211,7 @@ Cada serviço possui um campo `priority` que indica sua criticidade operacional.
 | Médio | `medium` | Neutro (padrão) | — |
 | Baixo | `low` | Neutro (padrão) | — |
 
-O valor padrão é `medium`.
-
-**Ordenação**: a lista de serviços é sempre exibida na ordem `critical → high → medium → low`. Dentro do mesmo nível de prioridade, a ordenação segue o critério secundário existente.
-
-**Configuração**: a prioridade é definida por um seletor de quatro botões presente no modal de criação/edição de serviço, junto aos demais campos (nome, URL, tags etc.).
+A lista é sempre ordenada `critical → high → medium → low`.
 
 ---
 
@@ -174,4 +221,4 @@ Para serviços HTTPS, o sistema verifica automaticamente:
 - **SSL expiry**: quantos dias até o vencimento do certificado
 - **Domain expiry**: quantos dias até o vencimento do domínio (WHOIS)
 
-Alertas SSL são disparados quando `ssl_alert_threshold` dias restantes (padrão: 30 dias por serviço).
+Alertas SSL são disparados quando restam `ssl_alert_threshold` dias (padrão: 30 por serviço).

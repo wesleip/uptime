@@ -14,6 +14,7 @@ import {
   IconStarFilled,
   IconSettings,
   IconFolders,
+  IconUpload,
 } from "@tabler/icons-react";
 import { useFavorites } from "../../hooks/useFavorites";
 import toast from "react-hot-toast";
@@ -21,6 +22,7 @@ import ServiceCard from "../../components/services/ServiceCard";
 import ServiceModal from "./ServiceModal";
 import BulkConfigModal from "./BulkConfigModal";
 import ManageGroupsModal, { type ServiceGroup } from "../../components/services/ManageGroupsModal";
+import ImportServicesModal from "./ImportServicesModal";
 import api from "../../services/api";
 import { groupColor } from "../../utils/groupColor";
 
@@ -64,6 +66,7 @@ interface Service {
   tags?: string[];
   ssl_expires_at?: string | null;
   sla_target?: number | null;
+  sla_met?: boolean | null;
   group_id?: number | null;
   group_name?: string | null;
   depends_on?: number | null;
@@ -100,6 +103,7 @@ export default function ListServices() {
   const [selected, setSelected]         = useState<Set<number>>(new Set());
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [bulkConfigOpen, setBulkConfigOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -300,6 +304,14 @@ export default function ListServices() {
           >
             <IconFolders size={15} stroke={1.5} />
             Groups
+          </button>
+          <button
+            onClick={() => setImportOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-neutral-medium text-secondary hover:bg-neutral-light transition-colors"
+            title="Import services from CSV or JSON"
+          >
+            <IconUpload size={15} stroke={1.5} />
+            Import
           </button>
           <button
             onClick={openCreate}
@@ -521,6 +533,12 @@ export default function ListServices() {
         onClose={() => setManageGroupsOpen(false)}
         onGroupsChanged={() => { fetchGroups(); fetchServices(); }}
       />
+
+      <ImportServicesModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => { fetchServices(); toast.success("Services imported"); }}
+      />
     </div>
   );
 }
@@ -634,7 +652,13 @@ function ServiceList({
                       </span>
                     )}
                     {service.sla_target != null && (
-                      <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
+                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                        service.sla_met == null
+                          ? "bg-neutral-light text-secondary-light border border-neutral-medium"
+                          : service.sla_met
+                            ? "bg-success/15 text-success"
+                            : "bg-error/15 text-error"
+                      }`}>
                         SLA {service.sla_target}%
                       </span>
                     )}

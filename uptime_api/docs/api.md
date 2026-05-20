@@ -42,6 +42,7 @@ Authorization: Bearer upk_<chave>
 |--------|----------|------|-----------|
 | GET | `/api/v1/services/` | user | Listar serviços |
 | POST | `/api/v1/services/` | admin | Criar serviço |
+| POST | `/api/v1/services/import` | admin | Importar serviços em massa (JSON) |
 | GET | `/api/v1/services/{id}` | user | Detalhes do serviço |
 | PUT | `/api/v1/services/{id}` | admin | Editar serviço |
 | DELETE | `/api/v1/services/{id}` | admin | Excluir serviço |

@@ -51,6 +51,7 @@ class ServicePublicSchema(BaseModel):
     discord_webhook_url: Optional[str] = None
     notes: Optional[str] = None
     sla_target: Optional[float] = None
+    sla_met: Optional[bool] = None
     depends_on: Optional[int] = None
     depends_on_name: Optional[str] = None
     is_affected: bool = False

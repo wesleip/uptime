@@ -129,6 +129,7 @@ async def get_analytics(
                 ((total_c - down_c - degraded_c) / total_c) * 100, 2
             )
 
+        sla_met = (uptime_pct >= s.sla_target) if s.sla_target is not None else None
         services_data.append(
             {
                 "id": s.id,
@@ -137,6 +138,8 @@ async def get_analytics(
                 "status": s.status,
                 "latency": s.latency,
                 "uptime": uptime_pct,
+                "sla_target": s.sla_target,
+                "sla_met": sla_met,
             }
         )
 
@@ -217,7 +220,7 @@ async def export_analytics(
     writer.writerow(["# Services"])
     svc_writer = csv.DictWriter(
         output,
-        fieldnames=["name", "url", "status", "latency_ms", "uptime_pct"],
+        fieldnames=["name", "url", "status", "latency_ms", "uptime_pct", "sla_target", "sla_met"],
     )
     svc_writer.writeheader()
     for s in services:
@@ -229,12 +232,15 @@ async def export_analytics(
             down_c = sum(1 for c in svc_checks if c.status == "DOWN")
             degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
             uptime_pct = round(((total_c - down_c - degraded_c) / total_c) * 100, 2)
+        sla_met = (uptime_pct >= s.sla_target) if s.sla_target is not None else ""
         svc_writer.writerow({
             "name": s.name,
             "url": s.url,
             "status": s.status,
             "latency_ms": s.latency if s.latency is not None else "",
             "uptime_pct": uptime_pct,
+            "sla_target": s.sla_target if s.sla_target is not None else "",
+            "sla_met": sla_met,
         })
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")

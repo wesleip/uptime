@@ -25,6 +25,7 @@ interface Service {
   ssl_expires_at?: string | null;
   monitor_type?: MonitorType | null;
   sla_target?: number | null;
+  sla_met?: boolean | null;
   group_id?: number | null;
   group_name?: string | null;
   depends_on?: number | null;
@@ -173,7 +174,13 @@ export default function ServiceCard({
         <PriorityBadge priority={service.priority} />
         <SslBadge ssl_expires_at={service.ssl_expires_at} />
         {service.sla_target != null && (
-          <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">
+          <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+            service.sla_met == null
+              ? "bg-neutral-light text-secondary-light border border-neutral-medium"
+              : service.sla_met
+                ? "bg-success/15 text-success"
+                : "bg-error/15 text-error"
+          }`}>
             SLA {service.sla_target}%
           </span>
         )}

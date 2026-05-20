@@ -2,10 +2,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uptime_api.auth.dependencies import get_current_user, get_db
+from pydantic import BaseModel
+from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
 from uptime_api.database.models import (
     AuditLogORM,
     CheckORM,
@@ -71,6 +72,7 @@ def _to_public(
     group_color: Optional[str] = None,
     depends_on_name: Optional[str] = None,
     is_affected: bool = False,
+    sla_met: Optional[bool] = None,
 ) -> ServicePublicSchema:
     return ServicePublicSchema(
         id=s.id,
@@ -99,6 +101,7 @@ def _to_public(
         discord_webhook_url=s.discord_webhook_url,
         notes=s.notes,
         sla_target=s.sla_target,
+        sla_met=sla_met,
         depends_on=s.depends_on,
         depends_on_name=depends_on_name,
         is_affected=is_affected,
@@ -161,6 +164,61 @@ async def create_service(
 
 
 # =========================================================
+# BULK IMPORT
+# =========================================================
+class ImportServicesPayload(BaseModel):
+    services: list[ServiceSchema]
+
+
+class ImportResult(BaseModel):
+    created: int
+    errors: list[dict]
+
+
+@router.post("/import", response_model=ImportResult, status_code=status.HTTP_200_OK)
+async def import_services(
+    payload: ImportServicesPayload,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(require_admin),
+):
+    created = 0
+    errors: list[dict] = []
+
+    for idx, svc in enumerate(payload.services):
+        try:
+            new_service = ServiceORM(
+                name=svc.name,
+                url=svc.url,
+                tags=svc.tags,
+                group_id=svc.group_id,
+                depends_on=svc.depends_on,
+                monitor_type=svc.monitor_type,
+                tcp_port=svc.tcp_port,
+                dns_record_type=svc.dns_record_type,
+                dns_expected_ip=svc.dns_expected_ip,
+                ssl_alert_threshold=svc.ssl_alert_threshold,
+                slack_webhook_url=svc.slack_webhook_url,
+                discord_webhook_url=svc.discord_webhook_url,
+                notes=svc.notes,
+                sla_target=svc.sla_target,
+                priority=svc.priority,
+                created_by=current_user.id,
+            )
+            db.add(new_service)
+            await db.flush()
+            db.add(EventORM(service_id=new_service.id, type="STARTED",
+                            created_at=datetime.now(timezone.utc)))
+            _audit(db, current_user, "CREATED", new_service.id, new_service.name)
+            await db.commit()
+            created += 1
+        except Exception as exc:
+            await db.rollback()
+            errors.append({"row": idx + 1, "name": svc.name, "error": str(exc)})
+
+    return {"created": created, "errors": errors}
+
+
+# =========================================================
 # LIST / GET
 # =========================================================
 @router.get(
@@ -209,6 +267,28 @@ async def list_services(
         for p in p_result.scalars().all():
             all_svc_map[p.id] = p
 
+    # Batch uptime calculation (last 30 days) for SLA met/violated badges
+    since_30 = datetime.now(timezone.utc) - timedelta(days=30)
+    agg_result = await db.execute(
+        select(
+            CheckORM.service_id,
+            func.count().label("total"),
+            func.count(case((CheckORM.status == "DOWN", 1))).label("down_c"),
+            func.count(case((CheckORM.status == "DEGRADED", 1))).label("degraded_c"),
+        )
+        .where(CheckORM.timestamp >= since_30)
+        .group_by(CheckORM.service_id)
+    )
+    uptime_map: dict[int, float] = {
+        row.service_id: ((row.total - row.down_c - row.degraded_c) / row.total) * 100
+        for row in agg_result
+    }
+
+    def _sla_met(s: ServiceORM) -> Optional[bool]:
+        if s.sla_target is None:
+            return None
+        return uptime_map.get(s.id, 100.0) >= s.sla_target
+
     def _affected(s: ServiceORM) -> bool:
         if not s.depends_on:
             return False
@@ -225,6 +305,7 @@ async def list_services(
                 group_colors.get(s.group_id) if s.group_id else None,
                 depends_on_name=all_svc_map[s.depends_on].name if s.depends_on and s.depends_on in all_svc_map else None,
                 is_affected=_affected(s),
+                sla_met=_sla_met(s),
             )
             for s in services
         ]

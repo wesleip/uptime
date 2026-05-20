@@ -16,7 +16,7 @@ interface Kpis {
 }
 interface LatencyPoint { time: string; latency: number; }
 interface Incident { time: string; service_name: string; type: string; service_id: number; }
-interface ServiceRow { id: number; name: string; url: string; status: string; latency: number | null; uptime: number; }
+interface ServiceRow { id: number; name: string; url: string; status: string; latency: number | null; uptime: number; sla_target?: number | null; sla_met?: boolean | null; }
 interface DistributionEntry { name: string; value: number; }
 interface AnalyticsData {
   kpis: Kpis;
@@ -214,6 +214,7 @@ export default function Analytics() {
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Status</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Latency</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">Uptime</th>
+                <th className="text-left px-5 py-3 text-xs font-medium text-secondary-light uppercase tracking-wide">SLA</th>
               </tr>
             </thead>
             <tbody>
@@ -223,6 +224,17 @@ export default function Analytics() {
                   <td className="px-5 py-3"><StatusBadge status={s.status} /></td>
                   <td className="px-5 py-3 text-secondary-light">{s.latency != null ? `${s.latency}ms` : "—"}</td>
                   <td className="px-5 py-3 text-secondary-light">{s.uptime}%</td>
+                  <td className="px-5 py-3">
+                    {s.sla_target != null ? (
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                        s.sla_met ? "bg-success/15 text-success" : "bg-error/15 text-error"
+                      }`}>
+                        {s.sla_met ? "✓" : "✗"} {s.sla_target}%
+                      </span>
+                    ) : (
+                      <span className="text-secondary-light">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

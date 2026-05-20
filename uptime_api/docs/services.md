@@ -105,6 +105,37 @@ Um serviço pode declarar `depends_on` para outro. Se o serviço pai cair, os de
 
 ---
 
+## Importação em massa
+
+Clique em **Import** (ao lado de Groups no header) para abrir o modal de importação.
+
+Formatos suportados:
+
+### CSV
+
+```csv
+name,url,monitor_type,tags,sla_target,priority,tcp_port,notes
+My API,https://api.example.com,HTTP,"api,prod",99.9,high,,
+DB Server,db.internal,TCP,,,,5432,Primary database
+```
+
+Colunas obrigatórias: `name`, `url`. Demais são opcionais.
+
+### JSON
+
+```json
+[
+  { "name": "My API", "url": "https://api.example.com", "monitor_type": "HTTP", "tags": ["api"], "sla_target": 99.9, "priority": "high" },
+  { "name": "DB Server", "url": "db.internal", "monitor_type": "TCP", "tcp_port": 5432 }
+]
+```
+
+O modal exibe um preview antes de confirmar. Após a importação, erros por linha (se houver) são listados.
+
+**Endpoint**: `POST /api/v1/services/import` — aceita `{ "services": [...] }` e retorna `{ "created": N, "errors": [...] }`.
+
+---
+
 ## Grupos
 
 Serviços podem ser organizados em grupos para filtragem visual no Dashboard. Grupos são gerenciados em **Settings → Groups** (admin).

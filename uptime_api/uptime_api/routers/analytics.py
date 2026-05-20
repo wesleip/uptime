@@ -20,6 +20,29 @@ from uptime_api.database.models import (
 router = APIRouter()
 
 
+def _check_stats_query(since: datetime):
+    """GROUP BY query returning (service_id, total, down_c, degraded_c) per service."""
+    return (
+        select(
+            CheckORM.service_id,
+            func.count().label("total"),
+            func.count(case((CheckORM.status == "DOWN", 1))).label("down_c"),
+            func.count(case((CheckORM.status == "DEGRADED", 1))).label("degraded_c"),
+        )
+        .where(CheckORM.timestamp >= since)
+        .group_by(CheckORM.service_id)
+    )
+
+
+def _uptime_from_stats(stats: tuple | None) -> float:
+    if not stats:
+        return 100.0
+    total, down_c, degraded_c = stats
+    if total == 0:
+        return 100.0
+    return round(((total - down_c - degraded_c) / total) * 100, 2)
+
+
 @router.get("/")
 @limiter.limit("60/minute")
 async def get_analytics(
@@ -30,76 +53,74 @@ async def get_analytics(
 ):
     since = datetime.now(timezone.utc) - timedelta(days=days)
 
+    # Services (full ORM — needed for status, latency, sla_target etc.)
     services_result = await db.execute(select(ServiceORM))
     services = services_result.scalars().all()
 
-    checks_result = await db.execute(select(CheckORM).where(CheckORM.timestamp >= since))
-    checks = checks_result.scalars().all()
+    # Aggregated check counts per service — single GROUP BY, no Python iteration over rows
+    agg_result = await db.execute(_check_stats_query(since))
+    check_stats: dict[int, tuple] = {
+        row.service_id: (row.total, row.down_c, row.degraded_c)
+        for row in agg_result
+    }
 
-    events_result = await db.execute(select(EventORM).where(EventORM.created_at >= since))
-    events = events_result.scalars().all()
+    # Latency series for chart — only the two columns needed, no full ORM hydration
+    lat_result = await db.execute(
+        select(CheckORM.timestamp, CheckORM.latency)
+        .where(CheckORM.timestamp >= since, CheckORM.latency.is_not(None))
+        .order_by(CheckORM.timestamp)
+    )
+    lat_rows = lat_result.all()
+
+    # Recent status-change events — ORDER BY + LIMIT pushed to SQL
+    events_result = await db.execute(
+        select(EventORM)
+        .where(
+            EventORM.created_at >= since,
+            EventORM.type.in_(["DOWN", "DEGRADED", "UP"]),
+        )
+        .order_by(EventORM.created_at.desc())
+        .limit(20)
+    )
+    events = list(reversed(events_result.scalars().all()))
 
     # ---- KPIs ----
     down_count = sum(1 for s in services if s.status == "DOWN")
     degraded_count = sum(1 for s in services if s.status == "DEGRADED")
     paused_count = sum(1 for s in services if s.paused)
 
-    active_latencies = [
-        s.latency for s in services if s.latency is not None and not s.paused
-    ]
-    avg_latency = (
-        round(sum(active_latencies) / len(active_latencies), 1)
-        if active_latencies
-        else 0
-    )
+    active_latencies = [s.latency for s in services if s.latency is not None and not s.paused]
+    avg_latency = round(sum(active_latencies) / len(active_latencies), 1) if active_latencies else 0
 
     non_paused = [s for s in services if not s.paused]
-    if non_paused:
-        uptimes = []
-        for service in non_paused:
-            svc_checks = [c for c in checks if c.service_id == service.id]
-            if not svc_checks:
-                uptimes.append(100.0)
-            else:
-                total_c = len(svc_checks)
-                down_c = sum(1 for c in svc_checks if c.status == "DOWN")
-                degraded_c = sum(
-                    1 for c in svc_checks if c.status == "DEGRADED"
-                )
-                uptimes.append(
-                    ((total_c - down_c - degraded_c) / total_c) * 100
-                )
-        overall_uptime = round(sum(uptimes) / len(uptimes), 2)
-    else:
-        overall_uptime = 100.0
+    overall_uptime = (
+        round(
+            sum(_uptime_from_stats(check_stats.get(s.id)) for s in non_paused) / len(non_paused),
+            2,
+        )
+        if non_paused
+        else 100.0
+    )
 
-    # ---- Latency over time (bucketed by minute / hour / day depending on period) ----
-    sorted_checks = sorted(checks, key=lambda c: c.timestamp)
+    # ---- Latency over time ----
     if days == 1:
         fmt = "%H:%M"
     elif days <= 7:
         fmt = "%m/%d %H:00"
     else:
         fmt = "%m/%d"
+
     buckets: dict[str, list[float]] = defaultdict(list)
-    for c in sorted_checks:
-        if c.latency is not None:
-            key = c.timestamp.strftime(fmt)
-            buckets[key].append(c.latency)
+    for row in lat_rows:
+        buckets[row.timestamp.strftime(fmt)].append(row.latency)
 
     latency_over_time = [
         {"time": key, "latency": round(sum(vals) / len(vals), 1)}
         for key, vals in sorted(buckets.items())
     ]
 
-    # ---- Incidents (status-change events, last 20) ----
-    incident_types = {"DOWN", "DEGRADED", "UP"}
+    # ---- Incidents ----
     name_map = {s.id: s.name for s in services}
-
-    relevant = sorted(
-        [e for e in events if e.type in incident_types],
-        key=lambda e: e.created_at,
-    )[-20:]
 
     def _fmt_time(value) -> str:
         if isinstance(value, datetime):
@@ -109,30 +130,18 @@ async def get_analytics(
     incidents = [
         {
             "time": _fmt_time(e.created_at),
-            "service_name": name_map.get(
-                e.service_id, f"Service {e.service_id}"
-            ),
+            "service_name": name_map.get(e.service_id, f"Service {e.service_id}"),
             "type": e.type,
             "service_id": e.service_id,
         }
-        for e in relevant
+        for e in events
     ]
 
     # ---- Services table ----
     services_data = []
     for s in services:
-        svc_checks = [c for c in checks if c.service_id == s.id]
-        if not svc_checks:
-            uptime_pct = 100.0
-        else:
-            total_c = len(svc_checks)
-            down_c = sum(1 for c in svc_checks if c.status == "DOWN")
-            degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
-            uptime_pct = round(
-                ((total_c - down_c - degraded_c) / total_c) * 100, 2
-            )
-
-        sla_met = (uptime_pct >= s.sla_target) if s.sla_target is not None else None
+        uptime = _uptime_from_stats(check_stats.get(s.id))
+        sla_met = (uptime >= s.sla_target) if s.sla_target is not None else None
         services_data.append(
             {
                 "id": s.id,
@@ -140,7 +149,7 @@ async def get_analytics(
                 "url": s.url,
                 "status": s.status,
                 "latency": s.latency,
-                "uptime": uptime_pct,
+                "uptime": uptime,
                 "sla_target": s.sla_target,
                 "sla_met": sla_met,
             }
@@ -183,24 +192,21 @@ async def export_analytics(
     services_result = await db.execute(select(ServiceORM))
     services = services_result.scalars().all()
 
-    checks_result = await db.execute(select(CheckORM).where(CheckORM.timestamp >= since))
-    checks = checks_result.scalars().all()
+    agg_result = await db.execute(_check_stats_query(since))
+    check_stats: dict[int, tuple] = {
+        row.service_id: (row.total, row.down_c, row.degraded_c)
+        for row in agg_result
+    }
 
     non_paused = [s for s in services if not s.paused]
-    if non_paused:
-        uptimes = []
-        for service in non_paused:
-            svc_checks = [c for c in checks if c.service_id == service.id]
-            if not svc_checks:
-                uptimes.append(100.0)
-            else:
-                total_c = len(svc_checks)
-                down_c = sum(1 for c in svc_checks if c.status == "DOWN")
-                degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
-                uptimes.append(((total_c - down_c - degraded_c) / total_c) * 100)
-        overall_uptime = round(sum(uptimes) / len(uptimes), 2)
-    else:
-        overall_uptime = 100.0
+    overall_uptime = (
+        round(
+            sum(_uptime_from_stats(check_stats.get(s.id)) for s in non_paused) / len(non_paused),
+            2,
+        )
+        if non_paused
+        else 100.0
+    )
 
     down_count = sum(1 for s in services if s.status == "DOWN")
     degraded_count = sum(1 for s in services if s.status == "DEGRADED")
@@ -211,7 +217,6 @@ async def export_analytics(
     output = io.StringIO()
     writer = csv.writer(output)
 
-    # KPI summary block
     writer.writerow(["# Analytics Report"])
     writer.writerow([f"# Period: last {days} day(s)"])
     writer.writerow([f"# Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC"])
@@ -221,7 +226,6 @@ async def export_analytics(
     writer.writerow([overall_uptime, down_count, degraded_count, paused_count, avg_latency])
     writer.writerow([])
 
-    # Services table
     writer.writerow(["# Services"])
     svc_writer = csv.DictWriter(
         output,
@@ -229,24 +233,19 @@ async def export_analytics(
     )
     svc_writer.writeheader()
     for s in services:
-        svc_checks = [c for c in checks if c.service_id == s.id]
-        if not svc_checks:
-            uptime_pct = 100.0
-        else:
-            total_c = len(svc_checks)
-            down_c = sum(1 for c in svc_checks if c.status == "DOWN")
-            degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
-            uptime_pct = round(((total_c - down_c - degraded_c) / total_c) * 100, 2)
+        uptime_pct = _uptime_from_stats(check_stats.get(s.id))
         sla_met = (uptime_pct >= s.sla_target) if s.sla_target is not None else ""
-        svc_writer.writerow({
-            "name": s.name,
-            "url": s.url,
-            "status": s.status,
-            "latency_ms": s.latency if s.latency is not None else "",
-            "uptime_pct": uptime_pct,
-            "sla_target": s.sla_target if s.sla_target is not None else "",
-            "sla_met": sla_met,
-        })
+        svc_writer.writerow(
+            {
+                "name": s.name,
+                "url": s.url,
+                "status": s.status,
+                "latency_ms": s.latency if s.latency is not None else "",
+                "uptime_pct": uptime_pct,
+                "sla_target": s.sla_target if s.sla_target is not None else "",
+                "sla_met": sla_met,
+            }
+        )
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     return StreamingResponse(

@@ -79,7 +79,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
 (Sem estes, a aplicação não escala além de dezenas de serviços)
 ================================================================================
 
-[TODO] Q1  N+1 no endpoint GET /analytics/                          [M] ALTO
+[DONE] Q1  N+1 no endpoint GET /analytics/                          [M] ALTO
      - O endpoint busca todos os checks em memória e itera em Python
        para calcular uptime por serviço. Com 100 serviços e 10k checks
        cada = 1M iterações em Python por requisição.

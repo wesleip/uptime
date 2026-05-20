@@ -143,6 +143,10 @@ class EventORM(Base):
         "metadata", JSON, nullable=True
     )
 
+    __table_args__ = (
+        Index("ix_events_service_id", "service_id"),
+    )
+
 
 class MaintenanceWindowORM(Base):
     __tablename__ = "maintenance_windows"

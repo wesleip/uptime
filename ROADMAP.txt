@@ -123,7 +123,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
        aspas no contexto JSON).
      - Referência: monitor.py:_render_webhook_template
 
-[TODO] Q6  Índice faltando em events.service_id                     [P] MÉDIO
+[DONE] Q6  Índice faltando em events.service_id                     [P] MÉDIO
      - A tabela events cresce indefinidamente (cada check que muda
        status gera um evento). Queries por service_id ficam lentas
        sem índice.

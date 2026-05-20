@@ -1148,6 +1148,11 @@ async def add_incident_update(
 
     now = datetime.now(timezone.utc)
     updates = list(incident.updates or [])
+    if len(updates) >= 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Incident has reached the maximum of 100 updates",
+        )
     updates.append({"message": data.message, "status": data.status,
                     "timestamp": now.isoformat()})
     incident.updates = updates

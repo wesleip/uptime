@@ -131,7 +131,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
        EventORM.service_id).
      - Referência: database/models.py (EventORM)
 
-[TODO] Q7  Sem limite em updates por incidente                      [P] BAIXO
+[DONE] Q7  Sem limite em updates por incidente                      [P] BAIXO
      - Um incidente pode acumular updates ilimitados, crescendo o JSON
        armazenado em IncidentORM.updates indefinidamente.
      - Solução: validar len(inc.updates) < 100 antes de append.

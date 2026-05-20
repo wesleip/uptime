@@ -97,6 +97,8 @@ class ServiceORM(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # SLA target percentage (e.g. 99.9)
     sla_target: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Priority level: critical | high | medium | low
+    priority: Mapped[str] = mapped_column(String(20), default="medium")
     # Group/folder
     group_id: Mapped[Optional[int]] = mapped_column(
         Integer,

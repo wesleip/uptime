@@ -3,6 +3,7 @@ from typing import Optional, List, Literal
 from pydantic import BaseModel, model_validator
 
 MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET", "DNS"]
+PriorityLevel = Literal["critical", "high", "medium", "low"]
 
 
 class ServiceSchema(BaseModel):
@@ -20,6 +21,7 @@ class ServiceSchema(BaseModel):
     discord_webhook_url: Optional[str] = None
     notes: Optional[str] = None
     sla_target: Optional[float] = None
+    priority: PriorityLevel = "medium"
 
 
 class ServicePublicSchema(BaseModel):
@@ -52,6 +54,7 @@ class ServicePublicSchema(BaseModel):
     depends_on: Optional[int] = None
     depends_on_name: Optional[str] = None
     is_affected: bool = False
+    priority: str = "medium"
 
 
 class ServiceListPublicSchema(BaseModel):

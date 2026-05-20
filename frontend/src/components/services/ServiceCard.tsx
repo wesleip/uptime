@@ -12,6 +12,8 @@ const monitorTypeLabel: Record<MonitorType, string> = {
   WEBSOCKET: "WS",
 };
 
+type PriorityLevel = "critical" | "high" | "medium" | "low";
+
 interface Service {
   id: number;
   name: string;
@@ -28,6 +30,7 @@ interface Service {
   depends_on?: number | null;
   depends_on_name?: string | null;
   is_affected?: boolean;
+  priority?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {
@@ -58,6 +61,24 @@ const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: s
   },
 };
 
+const PRIORITY_CFG: Record<PriorityLevel, { label: string; badge: string; border: string } | null> = {
+  critical: { label: "Critical", badge: "bg-error/15 text-error border border-error/30",   border: "border-error/50" },
+  high:     { label: "High",     badge: "bg-warning/15 text-warning border border-warning/30", border: "border-warning/40" },
+  medium:   null,
+  low:      null,
+};
+
+function PriorityBadge({ priority }: { priority?: string | null }) {
+  if (!priority) return null;
+  const cfg = PRIORITY_CFG[priority as PriorityLevel];
+  if (!cfg) return null;
+  return (
+    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${cfg.badge}`}>
+      {cfg.label}
+    </span>
+  );
+}
+
 function SslBadge({ ssl_expires_at }: { ssl_expires_at?: string | null }) {
   if (!ssl_expires_at) return null;
   const days = Math.ceil((new Date(ssl_expires_at).getTime() - Date.now()) / 86400000);
@@ -85,6 +106,7 @@ export default function ServiceCard({
 }) {
   const navigate = useNavigate();
   const cfg = statusConfig[service.status] ?? statusConfig.PAUSED;
+  const priorityCfg = service.priority ? PRIORITY_CFG[service.priority as PriorityLevel] : null;
 
   const latency = service.latency != null ? `${service.latency}ms` : "—";
   const lastCheck = service.lastCheck
@@ -95,7 +117,7 @@ export default function ServiceCard({
     <div
       onClick={() => navigate(`/service-details/${service.id}`)}
       className={`group relative rounded-2xl p-5 bg-surface border shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1
-        ${selected ? "border-primary ring-2 ring-primary/25" : "border-neutral-medium"}`}
+        ${selected ? "border-primary ring-2 ring-primary/25" : priorityCfg ? priorityCfg.border : "border-neutral-medium"}`}
     >
       <div className="flex items-center justify-between mb-3 gap-2">
         {onToggleSelect && (
@@ -148,6 +170,7 @@ export default function ServiceCard({
             {service.group_name}
           </span>
         )}
+        <PriorityBadge priority={service.priority} />
         <SslBadge ssl_expires_at={service.ssl_expires_at} />
         {service.sla_target != null && (
           <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-light text-secondary-light border border-neutral-medium">

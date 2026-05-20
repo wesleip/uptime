@@ -69,6 +69,7 @@ interface Service {
   depends_on?: number | null;
   depends_on_name?: string | null;
   is_affected?: boolean;
+  priority?: string | null;
 }
 
 const statusConfig: Record<ServiceStatus, { dot: string; badge: string; label: string }> = {

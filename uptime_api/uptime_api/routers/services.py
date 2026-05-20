@@ -102,6 +102,7 @@ def _to_public(
         depends_on=s.depends_on,
         depends_on_name=depends_on_name,
         is_affected=is_affected,
+        priority=s.priority or "medium",
     )
 
 
@@ -145,6 +146,7 @@ async def create_service(
         discord_webhook_url=service.discord_webhook_url,
         notes=service.notes,
         sla_target=service.sla_target,
+        priority=service.priority,
         created_by=current_user.id,
     )
     db.add(new_service)
@@ -170,12 +172,15 @@ async def list_services(
     db: AsyncSession = Depends(get_db),
     _: UserORM = Depends(get_current_user),
 ):
+    _PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
     result = await db.execute(select(ServiceORM))
     services = result.scalars().all()
     if tag:
         services = [s for s in services if tag in (s.tags or [])]
     if group_id is not None:
         services = [s for s in services if s.group_id == group_id]
+    services = sorted(services, key=lambda s: _PRIORITY_ORDER.get(s.priority or "medium", 2))
 
     creator_ids = {s.created_by for s in services if s.created_by is not None}
     usernames: dict[int, str] = {}
@@ -374,7 +379,7 @@ async def update_service(
 
     _tracked = ["name", "url", "tags", "group_id", "depends_on", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
-                "slack_webhook_url", "discord_webhook_url", "notes", "sla_target"]
+                "slack_webhook_url", "discord_webhook_url", "notes", "sla_target", "priority"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
     s.name = service_data.name
@@ -391,6 +396,7 @@ async def update_service(
     s.discord_webhook_url = service_data.discord_webhook_url
     s.notes = service_data.notes
     s.sla_target = service_data.sla_target
+    s.priority = service_data.priority
 
     new_vals = {f: getattr(s, f) for f in _tracked}
     diff = {k: {"from": old_vals[k], "to": new_vals[k]}

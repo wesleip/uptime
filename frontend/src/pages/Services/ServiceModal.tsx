@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 
 type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET" | "DNS";
+type PriorityLevel = "critical" | "high" | "medium" | "low";
 
 interface ServiceGroup {
   id: number;
@@ -26,6 +27,7 @@ interface Service {
   discord_webhook_url?: string | null;
   notes?: string | null;
   sla_target?: number | null;
+  priority?: string | null;
 }
 
 interface ServiceOption {
@@ -93,6 +95,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [discordUrl, setDiscordUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [slaTarget, setSlaTarget] = useState("");
+  const [priority, setPriority] = useState<PriorityLevel>("medium");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -121,6 +124,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setDiscordUrl(service.discord_webhook_url || "");
       setNotes(service.notes || "");
       setSlaTarget(service.sla_target != null ? String(service.sla_target) : "");
+      setPriority((service.priority as PriorityLevel) || "medium");
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setGroupId(null);
@@ -130,6 +134,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSslAlertThreshold("30");
       setSlackUrl(""); setDiscordUrl("");
       setNotes(""); setSlaTarget("");
+      setPriority("medium");
     }
     setError("");
   }, [service, isOpen]);
@@ -163,6 +168,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       discord_webhook_url: discordUrl.trim() || null,
       notes: notes.trim() || null,
       sla_target: slaTarget !== "" ? Math.min(100, Math.max(0, parseFloat(slaTarget))) : null,
+      priority,
     };
     onSave(isEdit && service?.id ? { ...payload, id: service.id } : payload, isEdit);
     onClose();
@@ -322,6 +328,32 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
             <input value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
               placeholder="api, production, payment"
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+          </div>
+
+          {/* Priority */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">Priority</label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(["critical", "high", "medium", "low"] as PriorityLevel[]).map((p) => {
+                const colors: Record<PriorityLevel, string> = {
+                  critical: "border-error/60 bg-error/5 text-error",
+                  high:     "border-warning/60 bg-warning/5 text-warning",
+                  medium:   "border-primary/60 bg-primary/5 text-primary",
+                  low:      "border-neutral-medium bg-neutral-light text-secondary-light",
+                };
+                const idle = "border-neutral-medium text-secondary-light hover:bg-neutral-light";
+                return (
+                  <button
+                    key={p} type="button"
+                    onClick={() => setPriority(p)}
+                    className={`py-1.5 text-xs rounded-lg border font-medium capitalize transition-colors
+                      ${priority === p ? colors[p] : idle}`}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Notes */}

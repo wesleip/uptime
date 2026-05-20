@@ -294,3 +294,24 @@ class AuditLogORM(Base):
     __table_args__ = (
         Index("ix_audit_log_created_at", "created_at"),
     )
+
+
+class StatusPageSubscriberORM(Base):
+    __tablename__ = "status_page_subscribers"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(320))
+    # token used to confirm the subscription
+    confirm_token: Mapped[str] = mapped_column(String(64), unique=True)
+    # token used in the unsubscribe link (separate so confirmed subs stay safe)
+    unsubscribe_token: Mapped[str] = mapped_column(String(64), unique=True)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_spsubscribers_slug", "slug"),
+        Index("ix_spsubscribers_email_slug", "email", "slug"),
+    )

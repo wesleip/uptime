@@ -26,6 +26,8 @@ from uptime_api.database.models import (
     MaintenanceWindowORM,
     ServiceORM,
     SettingsORM,
+    StatusPageORM,
+    StatusPageSubscriberORM,
 )
 
 BR_TZ = timezone(timedelta(hours=-3))
@@ -319,6 +321,90 @@ async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_le
             f"Time:      {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
         )
         await _send_email(g.notify_email, subject, body)
+
+
+async def _notify_subscribers(session, service_id: int, service_url: str,
+                               new_status: str, prev_status: str):
+    """Email confirmed status-page subscribers when a service goes DOWN or recovers."""
+    if new_status not in ("DOWN", "UP"):
+        return
+
+    # Find status pages that include this service
+    pages_result = await session.execute(select(StatusPageORM))
+    pages = [p for p in pages_result.scalars().all() if service_id in (p.service_ids or [])]
+    if not pages:
+        return
+
+    base_url = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    if new_status == "DOWN":
+        subject_tpl = f"[Alert] {service_url} is DOWN"
+        body_tpl = (
+            f"Service outage detected\n\n"
+            f"URL:     {service_url}\n"
+            f"Status:  DOWN\n"
+            f"Time:    {now_str}\n"
+        )
+    else:
+        subject_tpl = f"[Resolved] {service_url} recovered"
+        body_tpl = (
+            f"Service recovered\n\n"
+            f"URL:     {service_url}\n"
+            f"Status:  UP (was {prev_status})\n"
+            f"Time:    {now_str}\n"
+        )
+
+    loop = asyncio.get_event_loop()
+
+    for page in pages:
+        subs_result = await session.execute(
+            select(StatusPageSubscriberORM).where(
+                StatusPageSubscriberORM.slug == page.slug,
+                StatusPageSubscriberORM.confirmed_at.isnot(None),
+            )
+        )
+        for sub in subs_result.scalars().all():
+            page_url = f"{base_url}/status/{page.slug}" if base_url else f"/status/{page.slug}"
+            body = body_tpl + f"\nStatus page: {page_url}\n"
+            await loop.run_in_executor(
+                None,
+                _send_notification_email_sync,
+                sub.email, page.slug, subject_tpl, body, sub.unsubscribe_token, base_url,
+            )
+
+
+def _send_notification_email_sync(to: str, slug: str, subject: str, body: str,
+                                   unsub_token: str, base_url: str) -> None:
+    host = os.getenv("SMTP_HOST", "")
+    if not host:
+        return
+    port = int(os.getenv("SMTP_PORT", "587"))
+    user = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASS", "")
+    from_addr = os.getenv("SMTP_FROM", user) or user
+
+    unsub_url = (
+        f"{base_url}/api/v1/public/status/{slug}/unsubscribe/{unsub_token}"
+        if base_url else f"/api/v1/public/status/{slug}/unsubscribe/{unsub_token}"
+    )
+    full_body = f"{body}\n---\nUnsubscribe: {unsub_url}"
+
+    from email.mime.text import MIMEText
+    msg = MIMEText(full_body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to
+
+    try:
+        with smtplib.SMTP(host, port, timeout=10) as server:
+            server.ehlo()
+            server.starttls()
+            if user and password:
+                server.login(user, password)
+            server.sendmail(from_addr, [to], msg.as_string())
+    except Exception:
+        pass
 
 
 # =========================================================
@@ -839,6 +925,9 @@ async def _tick():
                                         should_notify = False
                                 if should_notify:
                                     await _notify(snap, g, prev_status, new_status)
+                                await _notify_subscribers(
+                                    session, snap.id, snap.url, new_status, prev_status
+                                )
 
                 elif new_status == "UP" and prev_status in ("DOWN", "DEGRADED"):
                     active_q = await session.execute(
@@ -854,6 +943,9 @@ async def _tick():
                     if not silenced:
                         if rule is None or rule["notify_recovery"]:
                             await _notify(snap, g, prev_status, new_status)
+                    await _notify_subscribers(
+                        session, snap.id, snap.url, new_status, prev_status
+                    )
 
 
 async def _purge_old_checks():

@@ -1,8 +1,11 @@
+import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel, EmailStr
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +17,7 @@ from uptime_api.database.models import (
     MaintenanceWindowORM,
     ServiceORM,
     StatusPageORM,
+    StatusPageSubscriberORM,
 )
 
 router = APIRouter()
@@ -279,6 +283,181 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
         "past_maintenance":      past_maintenance,
         "generated_at":          now_utc.isoformat(),
     }
+
+
+# ── Subscriber notifications ──────────────────────────────────────────────────
+
+class SubscribeRequest(BaseModel):
+    email: EmailStr
+
+
+def _send_confirm_email(to: str, slug: str, token: str, base_url: str) -> None:
+    import smtplib
+    from email.mime.text import MIMEText
+
+    host = os.getenv("SMTP_HOST", "")
+    if not host:
+        return
+    port = int(os.getenv("SMTP_PORT", "587"))
+    user = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASS", "")
+    from_addr = os.getenv("SMTP_FROM", user) or user
+
+    confirm_url = f"{base_url}/api/v1/public/status/{slug}/confirm/{token}"
+    body = (
+        f"You subscribed to status updates for '{slug}'.\n\n"
+        f"Confirm your subscription:\n{confirm_url}\n\n"
+        "If you did not subscribe, ignore this email."
+    )
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = f"Confirm subscription — {slug} status"
+    msg["From"] = from_addr
+    msg["To"] = to
+
+    try:
+        with smtplib.SMTP(host, port, timeout=10) as server:
+            server.ehlo()
+            server.starttls()
+            if user and password:
+                server.login(user, password)
+            server.sendmail(from_addr, [to], msg.as_string())
+    except Exception:
+        pass
+
+
+def _send_notification_email(to: str, slug: str, subject: str, body: str, unsub_token: str, base_url: str) -> None:
+    import smtplib
+    from email.mime.text import MIMEText
+
+    host = os.getenv("SMTP_HOST", "")
+    if not host:
+        return
+    port = int(os.getenv("SMTP_PORT", "587"))
+    user = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASS", "")
+    from_addr = os.getenv("SMTP_FROM", user) or user
+
+    unsub_url = f"{base_url}/api/v1/public/status/{slug}/unsubscribe/{unsub_token}"
+    full_body = f"{body}\n\n---\nUnsubscribe: {unsub_url}"
+
+    msg = MIMEText(full_body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to
+
+    try:
+        with smtplib.SMTP(host, port, timeout=10) as server:
+            server.ehlo()
+            server.starttls()
+            if user and password:
+                server.login(user, password)
+            server.sendmail(from_addr, [to], msg.as_string())
+    except Exception:
+        pass
+
+
+@router.post("/status/{slug}/subscribe", status_code=202)
+async def subscribe(
+    slug: str,
+    payload: SubscribeRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Subscribe an email to status-page notifications. Always returns 202 to avoid
+    leaking whether an address is already subscribed."""
+    page = (await db.execute(
+        select(StatusPageORM).where(StatusPageORM.slug == slug)
+    )).scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+
+    # Idempotent: if already subscribed (confirmed or pending) do nothing but
+    # resend the confirmation so the user isn't silently ignored on retry.
+    existing = (await db.execute(
+        select(StatusPageSubscriberORM).where(
+            StatusPageSubscriberORM.slug == slug,
+            StatusPageSubscriberORM.email == payload.email,
+        )
+    )).scalar_one_or_none()
+
+    base_url = str(request.base_url).rstrip("/")
+
+    if existing:
+        if existing.confirmed_at is None:
+            # resend confirmation
+            import asyncio
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(
+                None, _send_confirm_email, existing.email, slug, existing.confirm_token, base_url
+            )
+        return {"detail": "Check your email to confirm your subscription."}
+
+    sub = StatusPageSubscriberORM(
+        slug=slug,
+        email=payload.email,
+        confirm_token=secrets.token_hex(32),
+        unsubscribe_token=secrets.token_hex(32),
+        confirmed_at=None,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(sub)
+    await db.commit()
+    await db.refresh(sub)
+
+    import asyncio
+    loop = asyncio.get_event_loop()
+    await loop.run_in_executor(
+        None, _send_confirm_email, sub.email, slug, sub.confirm_token, base_url
+    )
+
+    return {"detail": "Check your email to confirm your subscription."}
+
+
+@router.get("/status/{slug}/confirm/{token}")
+async def confirm_subscription(slug: str, token: str, db: AsyncSession = Depends(get_db)):
+    sub = (await db.execute(
+        select(StatusPageSubscriberORM).where(
+            StatusPageSubscriberORM.slug == slug,
+            StatusPageSubscriberORM.confirm_token == token,
+        )
+    )).scalar_one_or_none()
+
+    if not sub:
+        return HTMLResponse(
+            "<h2>Invalid or expired confirmation link.</h2>", status_code=404
+        )
+
+    if sub.confirmed_at is None:
+        sub.confirmed_at = datetime.now(timezone.utc)
+        await db.commit()
+
+    return HTMLResponse(
+        f"<h2>Subscribed!</h2>"
+        f"<p>You will receive notifications for <strong>{escape(slug)}</strong> status updates.</p>"
+    )
+
+
+@router.get("/status/{slug}/unsubscribe/{token}")
+async def unsubscribe(slug: str, token: str, db: AsyncSession = Depends(get_db)):
+    sub = (await db.execute(
+        select(StatusPageSubscriberORM).where(
+            StatusPageSubscriberORM.slug == slug,
+            StatusPageSubscriberORM.unsubscribe_token == token,
+        )
+    )).scalar_one_or_none()
+
+    if not sub:
+        return HTMLResponse(
+            "<h2>Invalid unsubscribe link.</h2>", status_code=404
+        )
+
+    await db.delete(sub)
+    await db.commit()
+
+    return HTMLResponse(
+        f"<h2>Unsubscribed</h2>"
+        f"<p>You will no longer receive notifications for <strong>{escape(slug)}</strong>.</p>"
+    )
 
 
 # ── Atom feed ─────────────────────────────────────────────────────────────────

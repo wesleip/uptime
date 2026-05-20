@@ -194,7 +194,7 @@ SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
 SPRINT B — STATUS PAGE (conversão e visibilidade)
 ------------------------------------------------------------------------
 
-[TODO] F6  Subscriber notifications na Status Page                  [M] ★★★★★
+[DONE] F6  Subscriber notifications na Status Page                  [M] ★★★★★
      - Visitantes da status page se inscrevem com email para receber
        alertas de incidentes.
      - Backend: tabela StatusPageSubscriberORM (email, slug, token,

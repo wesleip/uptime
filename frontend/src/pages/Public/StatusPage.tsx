@@ -756,6 +756,9 @@ export default function StatusPage() {
           </div>
         )}
 
+        {/* ── Subscribe form ──────────────────────────────────────── */}
+        <SubscribeForm slug={slug!} />
+
         {/* ── Legend + footer ─────────────────────────────────────── */}
         <div className="flex flex-col items-center gap-2">
           <UptimeLegend />
@@ -764,6 +767,62 @@ export default function StatusPage() {
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Subscription form ─────────────────────────────────────────────────────────
+
+function SubscribeForm({ slug }: { slug: string }) {
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [message, setMessage] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setState("loading");
+    try {
+      await api.post(`/api/v1/public/status/${slug}/subscribe`, { email });
+      setState("success");
+      setMessage("Check your email to confirm your subscription.");
+      setEmail("");
+    } catch {
+      setState("error");
+      setMessage("Could not subscribe. Please try again later.");
+    }
+  }
+
+  return (
+    <div className="border border-border rounded-lg p-4 text-center space-y-3">
+      <p className="text-sm font-medium text-primary">Get notified about incidents</p>
+      <p className="text-xs text-secondary-light">
+        Subscribe to receive email alerts when services on this page go down or recover.
+      </p>
+      {state === "success" ? (
+        <p className="text-sm text-green-600 dark:text-green-400">{message}</p>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex gap-2 justify-center">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="your@email.com"
+            required
+            className="border border-border rounded px-3 py-1.5 text-sm bg-background text-primary w-56 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <button
+            type="submit"
+            disabled={state === "loading"}
+            className="px-4 py-1.5 rounded text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+          >
+            {state === "loading" ? "…" : "Subscribe"}
+          </button>
+        </form>
+      )}
+      {state === "error" && (
+        <p className="text-xs text-red-500">{message}</p>
+      )}
     </div>
   );
 }

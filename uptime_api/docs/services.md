@@ -111,6 +111,25 @@ Serviços podem ser organizados em grupos para filtragem visual no Dashboard. Gr
 
 ---
 
+## Prioridade
+
+Cada serviço possui um campo `priority` que indica sua criticidade operacional. A prioridade influencia a ordenação da lista e a aparência visual dos cards.
+
+| Nível | Valor | Borda do card | Badge |
+|-------|-------|---------------|-------|
+| Crítico | `critical` | Vermelho | "Critical" (vermelho) |
+| Alto | `high` | Âmbar | "High" (âmbar) |
+| Médio | `medium` | Neutro (padrão) | — |
+| Baixo | `low` | Neutro (padrão) | — |
+
+O valor padrão é `medium`.
+
+**Ordenação**: a lista de serviços é sempre exibida na ordem `critical → high → medium → low`. Dentro do mesmo nível de prioridade, a ordenação segue o critério secundário existente.
+
+**Configuração**: a prioridade é definida por um seletor de quatro botões presente no modal de criação/edição de serviço, junto aos demais campos (nome, URL, tags etc.).
+
+---
+
 ## SSL e domínio
 
 Para serviços HTTPS, o sistema verifica automaticamente:

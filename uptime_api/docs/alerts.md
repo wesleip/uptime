@@ -59,6 +59,19 @@ Envia uma mensagem formatada via Incoming Webhook. Configure a URL global em Set
 
 Envia um embed colorido via Discord Webhook. Verde para UP, amarelo para DEGRADED, vermelho para DOWN.
 
+### Email
+
+Envia um e-mail em texto simples a cada mudança de status e a cada alerta de expiração de certificado SSL. Configure o endereço de destino no campo **Notification email** em Settings → Notifications.
+
+Requer as seguintes variáveis de ambiente no backend:
+
+| Variável | Descrição |
+|----------|-----------|
+| `SMTP_HOST` | Endereço do servidor SMTP |
+| `SMTP_PORT` | Porta do servidor SMTP |
+| `SMTP_USER` | Usuário/login de autenticação SMTP |
+| `SMTP_PASS` | Senha de autenticação SMTP |
+
 ---
 
 ## Silences (silenciamento)
@@ -71,7 +84,12 @@ Para criar um silence:
 3. Escolha o serviço, data/hora de início e fim
 4. Confirme
 
-Silences expirados são automaticamente ignorados.
+A aba **Silences** exibe duas seções distintas:
+
+- **Active silences** — silences atualmente em vigor, exibidos no topo com um badge indicando a quantidade.
+- **Silence History** — seção recolhível com os silences expirados, também com badge de contagem. Clique no cabeçalho da seção para expandir ou recolher. Silences expirados são exibidos com opacidade reduzida.
+
+> O antigo checkbox "Active only" foi removido. A separação entre silences ativos e histórico agora é feita pelas duas seções descritas acima.
 
 ---
 

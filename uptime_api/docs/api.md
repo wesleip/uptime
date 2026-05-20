@@ -91,12 +91,9 @@ Authorization: Bearer upk_<chave>
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/analytics/kpis` | user | KPIs globais (uptime, latência, incidentes) |
-| GET | `/api/v1/analytics/uptime` | user | Uptime por serviço |
-| GET | `/api/v1/analytics/latency` | user | Latência média por serviço |
-| GET | `/api/v1/analytics/heatmap` | user | Dados do heatmap |
-
-Query params comuns: `?days=7`, `?service_id=42`
+| GET | `/api/v1/analytics/` | user | KPIs, uptime por serviço, latência, incidentes, heatmap base (query param: `?days=N`) |
+| GET | `/api/v1/analytics/heatmap` | user | Dados do heatmap de uptime (query param: `?days=N`) |
+| GET | `/api/v1/analytics/export` | user | Exportar relatório CSV (query param: `?days=N`) |
 
 ---
 
@@ -126,3 +123,4 @@ Query params comuns: `?days=7`, `?service_id=42`
 |--------|----------|------|-----------|
 | GET | `/api/v1/events/` | user | Log de eventos |
 | GET | `/api/v1/audit/` | admin | Log de auditoria |
+| GET | `/api/v1/audit/export` | user | Exportar log de auditoria em CSV (filtros: action, user_id, since, until) |

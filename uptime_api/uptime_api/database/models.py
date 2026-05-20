@@ -227,6 +227,7 @@ class StatusPageORM(Base):
     logo_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     primary_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     custom_domain: Mapped[Optional[str]] = mapped_column(String(253), unique=True, nullable=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
 
 class AlertRuleORM(Base):

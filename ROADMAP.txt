@@ -212,7 +212,7 @@ SPRINT B — STATUS PAGE (conversão e visibilidade)
      - Requer: nginx config dinâmica + certificado ACME (Let's Encrypt)
        por domínio. Alto esforço mas é o padrão do mercado.
 
-[TODO] F8  Status Page com senha (interna)                          [P] ★★★☆☆
+[DONE] F8  Status Page com senha (interna)                          [P] ★★★☆☆
      - Para status pages corporativas não públicas.
      - Campo password_hash em StatusPageORM. Endpoint retorna 401 se
        não autenticado; frontend exibe tela de senha antes do conteúdo.

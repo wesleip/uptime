@@ -11,6 +11,7 @@ interface StatusPage {
   logo_url?: string | null;
   primary_color?: string | null;
   custom_domain?: string | null;
+  is_protected?: boolean;
 }
 
 interface Service {
@@ -26,6 +27,7 @@ interface PageForm {
   logo_url: string;
   primary_color: string;
   custom_domain: string;
+  password: string;
 }
 
 const PRESET_COLORS = [
@@ -42,6 +44,7 @@ const emptyForm = (): PageForm => ({
   logo_url: "",
   primary_color: "",
   custom_domain: "",
+  password: "",
 });
 
 export default function StatusPages() {
@@ -51,6 +54,7 @@ export default function StatusPages() {
   const [editing, setEditing] = useState<StatusPage | null>(null);
   const [form, setForm] = useState<PageForm>(emptyForm());
   const [saving, setSaving] = useState(false);
+  const [removePassword, setRemovePassword] = useState(false);
 
   async function load() {
     const [pagesRes, servicesRes] = await Promise.all([
@@ -70,6 +74,7 @@ export default function StatusPages() {
   }
 
   function openEdit(page: StatusPage) {
+    setRemovePassword(false);
     setEditing(page);
     setForm({
       slug: page.slug,
@@ -79,6 +84,7 @@ export default function StatusPages() {
       logo_url: page.logo_url ?? "",
       primary_color: page.primary_color ?? "",
       custom_domain: page.custom_domain ?? "",
+      password: "",
     });
     setShowForm(true);
   }
@@ -87,6 +93,7 @@ export default function StatusPages() {
     setShowForm(false);
     setEditing(null);
     setForm(emptyForm());
+    setRemovePassword(false);
   }
 
   async function handleSave() {
@@ -95,11 +102,21 @@ export default function StatusPages() {
       return;
     }
     setSaving(true);
+    // password semantics (backend): null=keep existing, ""=clear, "value"=set new
+    let passwordPayload: string | null;
+    if (removePassword) {
+      passwordPayload = "";
+    } else if (form.password.trim()) {
+      passwordPayload = form.password.trim();
+    } else {
+      passwordPayload = null;
+    }
     const payload = {
       ...form,
       logo_url: form.logo_url.trim() || null,
       primary_color: form.primary_color || null,
       custom_domain: form.custom_domain.trim() || null,
+      password: passwordPayload,
     };
     try {
       if (editing) {
@@ -219,6 +236,50 @@ export default function StatusPages() {
                 <span className="font-mono">{form.custom_domain.trim()}/status</span> to see the page.
               </p>
             )}
+          </div>
+
+          {/* Access control */}
+          <div className="pt-1 border-t border-neutral-medium">
+            <p className="text-xs font-medium text-secondary-light mb-3 uppercase tracking-wide">Access control</p>
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">
+                Password{" "}
+                <span className="opacity-60">
+                  {editing
+                    ? "(leave blank to keep current; enter new value to change)"
+                    : "(optional — leave blank for public access)"}
+                </span>
+              </label>
+              <input
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                placeholder={editing ? "••••••••" : "Set a password to restrict access"}
+                autoComplete="new-password"
+                className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+              {editing && !removePassword && (
+                <button
+                  type="button"
+                  onClick={() => { setRemovePassword(true); setForm((p) => ({ ...p, password: "" })); }}
+                  className="mt-1.5 text-xs text-error hover:underline"
+                >
+                  Remove password
+                </button>
+              )}
+              {removePassword && (
+                <p className="mt-1.5 text-xs text-error">
+                  Password will be removed on save.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setRemovePassword(false)}
+                    className="underline"
+                  >
+                    Undo
+                  </button>
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Branding */}
@@ -361,6 +422,11 @@ export default function StatusPages() {
                   <span className="text-xs text-secondary-light font-mono bg-neutral-light px-1.5 py-0.5 rounded">
                     /{page.slug}
                   </span>
+                  {page.is_protected && (
+                    <span className="text-xs bg-warning/10 text-warning px-1.5 py-0.5 rounded font-medium">
+                      password protected
+                    </span>
+                  )}
                 </div>
                 {page.description && (
                   <p className="text-xs text-secondary-light mt-1">{page.description}</p>

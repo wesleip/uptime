@@ -537,11 +537,18 @@ export default function StatusPage() {
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState(false);
   const [, setTick] = useState(0);
+  const [passwordRequired, setPasswordRequired] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState(false);
+  const [submittedPassword, setSubmittedPassword] = useState<string | null>(null);
 
   // When no slug param is present, resolve by the current hostname (custom domain mode)
-  const apiUrl = slug
+  const baseUrl = slug
     ? `/api/v1/public/status/${slug}`
     : `/api/v1/public/by-domain/${window.location.hostname}`;
+  const apiUrl = submittedPassword != null
+    ? `${baseUrl}?p=${encodeURIComponent(submittedPassword)}`
+    : baseUrl;
 
   useEffect(() => {
     document.body.style.overflow = "auto";
@@ -552,8 +559,13 @@ export default function StatusPage() {
     const fetchData = () => {
       api
         .get(apiUrl)
-        .then((r) => setData(r.data))
-        .catch(() => setError(true));
+        .then((r) => { setData(r.data); setPasswordRequired(false); setPasswordError(false); })
+        .catch((err) => {
+          const status = err?.response?.status;
+          if (status === 401) { setPasswordRequired(true); }
+          else if (status === 403) { setPasswordError(true); setSubmittedPassword(null); }
+          else { setError(true); }
+        });
     };
     fetchData();
     const refreshId = setInterval(fetchData, 30_000);
@@ -583,6 +595,45 @@ export default function StatusPage() {
 
   const brand = data?.primary_color ?? null;
   const summary = useMemo(() => (data ? systemSummary(data.services, brand) : null), [data, brand]);
+
+  if (passwordRequired || passwordError)
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm bg-surface border border-neutral-medium rounded-xl p-8 space-y-5">
+          <div className="text-center space-y-1">
+            <p className="text-2xl">🔒</p>
+            <h1 className="text-base font-semibold text-secondary">Password required</h1>
+            <p className="text-xs text-secondary-light">This status page is protected.</p>
+          </div>
+          {passwordError && (
+            <p className="text-xs text-center text-error">Incorrect password. Please try again.</p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPasswordError(false);
+              setSubmittedPassword(password);
+            }}
+            className="space-y-3"
+          >
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password"
+              autoFocus
+              className="w-full p-2.5 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+            <button
+              type="submit"
+              className="w-full py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark transition-colors"
+            >
+              Unlock
+            </button>
+          </form>
+        </div>
+      </div>
+    );
 
   if (error)
     return (

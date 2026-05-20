@@ -1,3 +1,4 @@
+import bcrypt
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -326,6 +327,7 @@ async def list_status_pages(
         logo_url=p.logo_url,
         primary_color=p.primary_color,
         custom_domain=p.custom_domain,
+        is_protected=bool(p.password_hash),
     ) for p in pages]}
 
 
@@ -346,6 +348,7 @@ async def create_status_page(
         )
         if dup.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Custom domain already in use")
+    pw_hash = bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode() if data.password else None
     page = StatusPageORM(
         slug=data.slug,
         title=data.title,
@@ -355,6 +358,7 @@ async def create_status_page(
         logo_url=data.logo_url,
         primary_color=data.primary_color,
         custom_domain=data.custom_domain or None,
+        password_hash=pw_hash,
     )
     db.add(page)
     await db.commit()
@@ -362,7 +366,7 @@ async def create_status_page(
     return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
                             description=page.description, service_ids=page.service_ids or [],
                             logo_url=page.logo_url, primary_color=page.primary_color,
-                            custom_domain=page.custom_domain)
+                            custom_domain=page.custom_domain, is_protected=bool(page.password_hash))
 
 
 @router.put("/status-pages/{page_id}", tags=["status-pages"])
@@ -388,11 +392,17 @@ async def update_status_page(
     page.logo_url = data.logo_url
     page.primary_color = data.primary_color
     page.custom_domain = data.custom_domain or None
+    # password: None → keep existing; "" → clear; non-empty → re-hash
+    if data.password is not None:
+        page.password_hash = (
+            bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode()
+            if data.password else None
+        )
     await db.commit()
     return StatusPagePublic(id=page.id, slug=page.slug, title=page.title,
                             description=page.description, service_ids=page.service_ids or [],
                             logo_url=page.logo_url, primary_color=page.primary_color,
-                            custom_domain=page.custom_domain)
+                            custom_domain=page.custom_domain, is_protected=bool(page.password_hash))
 
 
 @router.delete("/status-pages/{page_id}", status_code=204, tags=["status-pages"])

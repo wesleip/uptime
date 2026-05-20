@@ -1,9 +1,11 @@
+import bcrypt
 import os
 import secrets
+from typing import Optional
 from datetime import datetime, timedelta, timezone
 from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import case, func, select
@@ -278,23 +280,43 @@ async def _status_page_response(page: StatusPageORM, db: AsyncSession) -> dict:
     }
 
 
+def _check_page_password(page: StatusPageORM, password: Optional[str]) -> None:
+    """Raise 401 if page is protected and password is missing/wrong."""
+    if not page.password_hash:
+        return
+    if not password:
+        raise HTTPException(status_code=401, detail="password_required")
+    if not bcrypt.checkpw(password.encode(), page.password_hash.encode()):
+        raise HTTPException(status_code=403, detail="Incorrect password")
+
+
 @router.get("/status/{slug}")
-async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
+async def public_status_page(
+    slug: str,
+    p: Optional[str] = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(select(StatusPageORM).where(StatusPageORM.slug == slug))
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Status page not found")
+    _check_page_password(page, p)
     return await _status_page_response(page, db)
 
 
 @router.get("/by-domain/{domain:path}")
-async def public_status_page_by_domain(domain: str, db: AsyncSession = Depends(get_db)):
+async def public_status_page_by_domain(
+    domain: str,
+    p: Optional[str] = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
         select(StatusPageORM).where(StatusPageORM.custom_domain == domain)
     )
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="No status page configured for this domain")
+    _check_page_password(page, p)
     return await _status_page_response(page, db)
 
 

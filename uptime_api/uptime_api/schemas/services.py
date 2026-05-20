@@ -172,6 +172,7 @@ class StatusPageCreate(BaseModel):
     logo_url: Optional[str] = None
     primary_color: Optional[str] = None
     custom_domain: Optional[str] = None
+    password: Optional[str] = None
 
 
 class StatusPagePublic(BaseModel):
@@ -183,3 +184,4 @@ class StatusPagePublic(BaseModel):
     logo_url: Optional[str] = None
     primary_color: Optional[str] = None
     custom_domain: Optional[str] = None
+    is_protected: bool = False

@@ -124,6 +124,7 @@ class MaintenanceWindowCreate(BaseModel):
     start_at: datetime
     end_at: datetime
     reason: str = ""
+    recurrence_rule: Optional[str] = None
 
     @model_validator(mode="after")
     def validate_dates(self):
@@ -141,6 +142,7 @@ class MaintenanceWindowPublic(BaseModel):
     reason: str
     created_at: datetime
     active: bool
+    recurrence_rule: Optional[str] = None
 
 
 class IncidentUpdateCreate(BaseModel):

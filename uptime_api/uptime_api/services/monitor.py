@@ -12,6 +12,8 @@ from email.mime.text import MIMEText
 from typing import Optional
 from urllib.parse import urlparse
 
+from dateutil.rrule import rrulestr
+
 import httpx
 from sqlalchemy import delete, select
 
@@ -962,8 +964,49 @@ async def _purge_old_checks():
         await session.commit()
 
 
+async def _advance_recurring_windows() -> None:
+    """For each just-expired recurring maintenance window, spawn the next occurrence."""
+    now = datetime.now(timezone.utc)
+    lookback = now - timedelta(minutes=10)
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(MaintenanceWindowORM).where(
+                MaintenanceWindowORM.recurrence_rule.isnot(None),
+                MaintenanceWindowORM.end_at <= now,
+                MaintenanceWindowORM.end_at >= lookback,
+            )
+        )
+        expired = result.scalars().all()
+        for w in expired:
+            try:
+                rule_str = w.recurrence_rule
+                start = w.start_at if w.start_at.tzinfo else w.start_at.replace(tzinfo=timezone.utc)
+                end   = w.end_at   if w.end_at.tzinfo   else w.end_at.replace(tzinfo=timezone.utc)
+                duration = end - start
+                rule = rrulestr(rule_str, dtstart=start.replace(tzinfo=None))
+                next_start_naive = rule.after(start.replace(tzinfo=None))
+                if next_start_naive is None:
+                    continue
+                next_start = next_start_naive.replace(tzinfo=timezone.utc)
+                # Mark expired window as processed so we don't re-spawn it
+                w.recurrence_rule = None
+                session.add(MaintenanceWindowORM(
+                    service_id=w.service_id,
+                    title=w.title,
+                    start_at=next_start,
+                    end_at=next_start + duration,
+                    reason=w.reason,
+                    created_at=now,
+                    recurrence_rule=rule_str,
+                ))
+            except Exception as e:
+                print(f"[monitor] recurrence advance error for window {w.id}: {e}")
+        await session.commit()
+
+
 async def monitor_loop():
     last_purge: Optional[datetime] = None
+    last_recurrence: Optional[datetime] = None
     while True:
         try:
             await _tick()
@@ -971,6 +1014,14 @@ async def monitor_loop():
             print(f"[monitor] Error: {e}")
 
         now = datetime.now(timezone.utc)
+        # Advance recurring maintenance windows every 5 minutes
+        if last_recurrence is None or (now - last_recurrence).total_seconds() >= 300:
+            try:
+                await _advance_recurring_windows()
+            except Exception as e:
+                print(f"[monitor] Recurrence error: {e}")
+            last_recurrence = now
+
         if last_purge is None or (now - last_purge).total_seconds() >= 86400:
             try:
                 await _purge_old_checks()

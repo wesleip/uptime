@@ -160,6 +160,7 @@ class MaintenanceWindowORM(Base):
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reason: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recurrence_rule: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
 
 class ApiKeyORM(Base):

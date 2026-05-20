@@ -1015,6 +1015,7 @@ def _window_to_public(
         reason=w.reason,
         created_at=w.created_at,
         active=w.start_at <= now <= w.end_at,
+        recurrence_rule=w.recurrence_rule,
     )
 
 
@@ -1065,10 +1066,12 @@ async def create_maintenance_window(
 
     w = MaintenanceWindowORM(
         service_id=service_id,
+        title=data.title,
         start_at=start,
         end_at=end,
         reason=data.reason,
         created_at=now,
+        recurrence_rule=data.recurrence_rule or None,
     )
     db.add(w)
     await db.commit()

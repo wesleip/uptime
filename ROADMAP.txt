@@ -217,7 +217,7 @@ SPRINT B — STATUS PAGE (conversão e visibilidade)
      - Campo password_hash em StatusPageORM. Endpoint retorna 401 se
        não autenticado; frontend exibe tela de senha antes do conteúdo.
 
-[TODO] F9  Recurring maintenance windows                            [M] ★★★☆☆
+[DONE] F9  Recurring maintenance windows                            [M] ★★★☆☆
      - "Toda segunda às 02:00 por 30 min" via recurrence_rule
        (iCal RRULE: FREQ=WEEKLY;BYDAY=MO).
      - Backend: campo recurrence_rule em MaintenanceWindowORM,

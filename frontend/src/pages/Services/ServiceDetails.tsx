@@ -242,6 +242,7 @@ interface MaintenanceWindow {
   reason: string;
   created_at: string;
   active: boolean;
+  recurrence_rule?: string | null;
 }
 
 function getCurrentUser(): { id: number; role: "admin" | "user" } | null {
@@ -304,7 +305,7 @@ export default function ServiceDetails() {
 
   const [maintenance, setMaintenance] = useState<MaintenanceWindow[]>([]);
   const [showMaintForm, setShowMaintForm] = useState(false);
-  const [maintForm, setMaintForm] = useState({ title: "", start_at: "", end_at: "", reason: "" });
+  const [maintForm, setMaintForm] = useState({ title: "", start_at: "", end_at: "", reason: "", recurrence_rule: "" });
   const [maintSaving, setMaintSaving] = useState(false);
 
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -527,11 +528,15 @@ export default function ServiceDetails() {
     if (!id || !maintForm.start_at || !maintForm.end_at) return;
     setMaintSaving(true);
     try {
-      await api.post(`/api/v1/services/${id}/maintenance`, maintForm);
+      const payload = {
+        ...maintForm,
+        recurrence_rule: maintForm.recurrence_rule || null,
+      };
+      await api.post(`/api/v1/services/${id}/maintenance`, payload);
       const r = await api.get(`/api/v1/services/${id}/maintenance`);
       setMaintenance(r.data.windows || []);
       setShowMaintForm(false);
-      setMaintForm({ title: "", start_at: "", end_at: "", reason: "" });
+      setMaintForm({ title: "", start_at: "", end_at: "", reason: "", recurrence_rule: "" });
     } finally {
       setMaintSaving(false);
     }
@@ -1475,6 +1480,20 @@ export default function ServiceDetails() {
               placeholder="Description (optional)"
               className="w-full p-2 text-sm rounded-md bg-surface text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">Recurrence</label>
+              <select
+                value={maintForm.recurrence_rule}
+                onChange={(e) => setMaintForm((p) => ({ ...p, recurrence_rule: e.target.value }))}
+                className="w-full p-2 text-sm rounded-md bg-surface text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40"
+              >
+                <option value="">None (one-time)</option>
+                <option value="FREQ=DAILY">Daily</option>
+                <option value="FREQ=WEEKLY">Weekly (same day)</option>
+                <option value="FREQ=MONTHLY">Monthly (same date)</option>
+                <option value="FREQ=YEARLY">Yearly (same date)</option>
+              </select>
+            </div>
             <div className="flex justify-end">
               <button
                 onClick={handleCreateMaintenance}
@@ -1504,6 +1523,11 @@ export default function ServiceDetails() {
                     {w.active && (
                       <span className="px-1.5 py-0.5 rounded text-xs bg-blue-500/15 text-blue-500 font-medium">
                         ACTIVE
+                      </span>
+                    )}
+                    {w.recurrence_rule && (
+                      <span className="px-1.5 py-0.5 rounded text-xs bg-purple-500/15 text-purple-500 font-medium">
+                        recurring
                       </span>
                     )}
                   </div>

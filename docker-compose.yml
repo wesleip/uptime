@@ -21,7 +21,7 @@ services:
     environment:
       - ALLOWED_ORIGINS=http://localhost
       - DATABASE_URL=postgresql+asyncpg://uptime:uptime@postgres:5432/uptime
-      - SECRET_KEY=change-me-in-production
+      - SECRET_KEY=${SECRET_KEY:-please-set-SECRET_KEY-in-a-dot-env-file-minimum-32-chars}
       - SEED_ADMIN=true
     depends_on:
       postgres:

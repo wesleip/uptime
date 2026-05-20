@@ -1,4 +1,5 @@
 import bcrypt
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -90,6 +91,8 @@ def _to_public(
         depends_on_name=depends_on_name,
         is_affected=is_affected,
         priority=s.priority or "medium",
+        heartbeat_token=s.heartbeat_token,
+        last_ping=s.last_ping,
     )
 
 
@@ -138,6 +141,7 @@ async def create_service(
         sla_target=service.sla_target,
         priority=service.priority,
         created_by=current_user.id,
+        heartbeat_token=secrets.token_urlsafe(32) if service.monitor_type == "HEARTBEAT" else None,
     )
     db.add(new_service)
     await db.commit()
@@ -494,6 +498,9 @@ async def update_service(
     s.notes = service_data.notes
     s.sla_target = service_data.sla_target
     s.priority = service_data.priority
+    # Auto-generate token when switching to HEARTBEAT type
+    if service_data.monitor_type == "HEARTBEAT" and not s.heartbeat_token:
+        s.heartbeat_token = secrets.token_urlsafe(32)
 
     new_vals = {f: getattr(s, f) for f in _tracked}
     diff = {k: {"from": old_vals[k], "to": new_vals[k]}

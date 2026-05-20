@@ -90,6 +90,31 @@ async def service_badge(service_id: int, db: AsyncSession = Depends(get_db)):
     )
 
 
+# ── Heartbeat endpoint ────────────────────────────────────────────────────────
+
+@router.post("/heartbeat/{token}", status_code=200)
+async def receive_heartbeat(token: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(ServiceORM).where(ServiceORM.heartbeat_token == token)
+    )
+    service = result.scalar_one_or_none()
+    if not service:
+        raise HTTPException(status_code=404, detail="Unknown heartbeat token")
+
+    now = datetime.now(timezone.utc)
+    prev_status = service.status
+    service.last_ping = now
+    service.last_check = now
+    service.failure_count = 0
+    service.latency = None
+    if prev_status in ("DOWN", "DEGRADED", "PAUSED"):
+        service.status = "UP"
+        db.add(EventORM(service_id=service.id, type="UP", created_at=now))
+
+    await db.commit()
+    return {"ok": True, "service": service.name, "status": service.status}
+
+
 # ── Public status page ────────────────────────────────────────────────────────
 
 async def _status_page_response(page: StatusPageORM, db: AsyncSession) -> dict:

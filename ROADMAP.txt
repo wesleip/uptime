@@ -152,7 +152,7 @@ BLOCO 3 — FUNCIONALIDADES DE PRODUTO (ROADMAP)
 SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
 ------------------------------------------------------------------------
 
-[TODO] F1  Heartbeat / Cron Job monitoring                          [M] ★★★★★
+[DONE] F1  Heartbeat / Cron Job monitoring                          [M] ★★★★★
      - Todos os top concorrentes têm. Gera uma URL única por serviço;
        o job externo pinga essa URL a cada execução. Se o ping não
        chegar no intervalo configurado, o serviço vai DOWN.

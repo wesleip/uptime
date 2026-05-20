@@ -100,6 +100,9 @@ class ServiceORM(Base):
     sla_target: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # Priority level: critical | high | medium | low
     priority: Mapped[str] = mapped_column(String(20), default="medium")
+    # Heartbeat monitoring
+    heartbeat_token: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    last_ping: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Group/folder
     group_id: Mapped[Optional[int]] = mapped_column(
         Integer,

@@ -69,6 +69,7 @@ class ServiceSnapshot:
     dns_record_type: str = "A"
     dns_expected_ip: Optional[str] = None
     ssl_alert_threshold: int = 30
+    last_ping: Optional[datetime] = None
 
 
 @dataclass
@@ -677,6 +678,46 @@ async def _do_check(snap: ServiceSnapshot) -> dict:
 
 
 # =========================================================
+# HEARTBEAT TIMEOUT CHECK
+# =========================================================
+async def _check_heartbeat_timeouts(snapshots: list, now: datetime) -> None:
+    heartbeat_snaps = [s for s in snapshots if s.monitor_type.upper() == "HEARTBEAT" and not s.paused]
+    if not heartbeat_snaps:
+        return
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            for snap in heartbeat_snaps:
+                service = await session.get(ServiceORM, snap.id)
+                if service is None:
+                    continue
+                # Grace: if never pinged, give the full check_interval from first creation
+                last = snap.last_ping
+                if last is None:
+                    # No ping yet — stay UP until interval expires from last_check (creation time)
+                    if snap.last_check is not None:
+                        ref = snap.last_check if snap.last_check.tzinfo else snap.last_check.replace(tzinfo=timezone.utc)
+                        if (now - ref).total_seconds() > snap.check_interval:
+                            if service.status != "DOWN":
+                                service.status = "DOWN"
+                                service.last_check = now
+                                session.add(EventORM(service_id=snap.id, type="DOWN", created_at=now))
+                    continue
+                last_utc = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+                elapsed = (now - last_utc).total_seconds()
+                prev = service.status
+                if elapsed > snap.check_interval:
+                    if prev != "DOWN":
+                        service.status = "DOWN"
+                        service.last_check = now
+                        session.add(EventORM(service_id=snap.id, type="DOWN", created_at=now))
+                else:
+                    if prev in ("DOWN", "DEGRADED"):
+                        service.status = "UP"
+                        service.last_check = now
+                        session.add(EventORM(service_id=snap.id, type="UP", created_at=now))
+
+
+# =========================================================
 # MAIN MONITOR TICK
 # =========================================================
 async def _tick():
@@ -761,6 +802,7 @@ async def _tick():
                 dns_record_type=s.dns_record_type or "A",
                 dns_expected_ip=s.dns_expected_ip,
                 ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
+                last_ping=s.last_ping,
             )
             for s in orm_services
         ]
@@ -771,8 +813,12 @@ async def _tick():
             for w in maintenance_windows
         ]
 
-    due = [s for s in snapshots if not s.paused and
-           (_due_for_check(s, now) or s.status == "MAINTENANCE")]
+    # Heartbeat services: check timeout, don't do HTTP/TCP polling
+    await _check_heartbeat_timeouts(snapshots, now_utc)
+
+    due = [s for s in snapshots if not s.paused
+           and s.monitor_type.upper() != "HEARTBEAT"
+           and (_due_for_check(s, now) or s.status == "MAINTENANCE")]
     if not due:
         return
 

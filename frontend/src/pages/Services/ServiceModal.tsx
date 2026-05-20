@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 
-type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET" | "DNS";
+type MonitorType = "HTTP" | "TCP" | "ICMP" | "WEBSOCKET" | "DNS" | "HEARTBEAT";
 type PriorityLevel = "critical" | "high" | "medium" | "low";
 
 interface ServiceGroup {
@@ -48,6 +48,7 @@ const MONITOR_TYPES: { value: MonitorType; label: string; hint: string }[] = [
   { value: "ICMP",      label: "ICMP Ping",    hint: "Ping (avg of 3 packets)" },
   { value: "WEBSOCKET", label: "WebSocket",    hint: "WS / WSS endpoint" },
   { value: "DNS",       label: "DNS",          hint: "Resolve hostname to expected IP" },
+  { value: "HEARTBEAT", label: "Heartbeat",    hint: "Cron / job pings a unique URL" },
 ];
 
 const DNS_RECORD_TYPES = ["A", "AAAA"];
@@ -67,6 +68,7 @@ function urlLabel(type: MonitorType) {
 }
 
 function validateUrl(url: string, type: MonitorType): string | null {
+  if (type === "HEARTBEAT") return null;
   const trimmed = url.trim();
   if (!trimmed) return "URL / host is required.";
   if (type === "HTTP" && !/^https?:\/\/.+/.test(trimmed))
@@ -222,13 +224,21 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
           </div>
 
-          {/* URL / Host / Hostname */}
-          <div>
-            <label className="text-xs text-secondary-light mb-1 block">{urlLabel(monitorType)}</label>
-            <input value={url} onChange={(e) => { setUrl(e.target.value); setError(""); }}
-              placeholder={urlPlaceholder(monitorType)}
-              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
-          </div>
+          {/* URL / Host / Hostname — hidden for HEARTBEAT */}
+          {monitorType !== "HEARTBEAT" && (
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">{urlLabel(monitorType)}</label>
+              <input value={url} onChange={(e) => { setUrl(e.target.value); setError(""); }}
+                placeholder={urlPlaceholder(monitorType)}
+                className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+            </div>
+          )}
+          {monitorType === "HEARTBEAT" && (
+            <p className="text-xs text-secondary-light bg-neutral-light rounded-lg p-3">
+              A unique ping URL will be generated after saving. Configure your cron job or script
+              to POST to that URL at each successful run.
+            </p>
+          )}
 
           {/* TCP port */}
           {monitorType === "TCP" && (

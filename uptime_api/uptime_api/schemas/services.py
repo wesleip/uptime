@@ -4,13 +4,13 @@ from pydantic import BaseModel, field_validator, model_validator
 
 from uptime_api.utils.ssrf import validate_webhook_url
 
-MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET", "DNS"]
+MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET", "DNS", "HEARTBEAT"]
 PriorityLevel = Literal["critical", "high", "medium", "low"]
 
 
 class ServiceSchema(BaseModel):
     name: str
-    url: str
+    url: str = ""
     tags: List[str] = []
     group_id: Optional[int] = None
     depends_on: Optional[int] = None
@@ -63,6 +63,8 @@ class ServicePublicSchema(BaseModel):
     depends_on_name: Optional[str] = None
     is_affected: bool = False
     priority: str = "medium"
+    heartbeat_token: Optional[str] = None
+    last_ping: Optional[datetime] = None
 
 
 class ServiceListPublicSchema(BaseModel):

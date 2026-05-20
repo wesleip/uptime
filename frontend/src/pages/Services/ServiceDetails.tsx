@@ -151,6 +151,8 @@ interface Service {
   depends_on?: number | null;
   depends_on_name?: string | null;
   is_affected?: boolean;
+  heartbeat_token?: string | null;
+  last_ping?: string | null;
 }
 
 interface ServiceOption {
@@ -1384,6 +1386,9 @@ export default function ServiceDetails() {
                   </p>
                 </>
               )}
+              {service.monitor_type === "HEARTBEAT" && service.heartbeat_token && (
+                <HeartbeatSection token={service.heartbeat_token} lastPing={service.last_ping ?? null} />
+              )}
             </div>
           )}
         </div>
@@ -1943,6 +1948,49 @@ export default function ServiceDetails() {
             </div>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ── Heartbeat URL panel ────────────────────────────────────────────────────────
+
+function HeartbeatSection({ token, lastPing }: { token: string; lastPing: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/api/v1/public/heartbeat/${token}`;
+
+  function copy() {
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
+
+  return (
+    <div className="mt-3 p-3 rounded-lg bg-neutral-light border border-neutral-medium space-y-2">
+      <p className="text-xs font-semibold text-secondary">Heartbeat URL</p>
+      <p className="text-xs text-secondary-light">
+        POST this URL from your cron job or script to signal it ran successfully.
+        If no ping arrives within the configured check interval the service goes DOWN.
+      </p>
+      <div className="flex items-center gap-2">
+        <code className="flex-1 text-xs font-mono bg-surface px-2 py-1.5 rounded border border-neutral-medium text-secondary break-all">
+          {url}
+        </code>
+        <button
+          onClick={copy}
+          className="flex-shrink-0 px-3 py-1.5 text-xs rounded-md bg-primary text-white hover:bg-primary-dark transition-colors"
+        >
+          {copied ? "Copied!" : "Copy"}
+        </button>
+      </div>
+      {lastPing && (
+        <p className="text-xs text-secondary-light">
+          Last ping: {new Date(lastPing).toLocaleString()}
+        </p>
+      )}
+      {!lastPing && (
+        <p className="text-xs text-warning">No ping received yet.</p>
       )}
     </div>
   );

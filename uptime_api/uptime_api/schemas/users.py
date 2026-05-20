@@ -17,6 +17,7 @@ class UserPublicSchema(BaseModel):
     area: str
     role: Literal["admin", "user"] = "user"
     must_change_password: bool = False
+    is_active: bool = True
 
 
 class UserUpdateSchema(BaseModel):

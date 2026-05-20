@@ -106,7 +106,9 @@ Authorization: Bearer upk_<chave>
 | GET | `/api/v1/users/` | admin | Listar usuários |
 | POST | `/api/v1/users/` | admin | Criar usuário |
 | PUT | `/api/v1/users/{id}` | admin | Editar usuário |
-| DELETE | `/api/v1/users/{id}` | admin | Excluir usuário |
+| DELETE | `/api/v1/users/{id}` | admin | Excluir usuário (hard delete) |
+| POST | `/api/v1/users/{id}/deactivate` | admin | Desativar conta (soft delete) |
+| POST | `/api/v1/users/{id}/reactivate` | admin | Reativar conta |
 | PUT | `/api/v1/users/me/password` | user | Trocar própria senha |
 
 ---

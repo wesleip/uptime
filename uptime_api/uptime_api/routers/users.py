@@ -24,6 +24,7 @@ def _to_public(u: UserORM) -> UserPublicSchema:
         area=u.area,
         role=u.role,
         must_change_password=u.must_change_password,
+        is_active=u.is_active,
     )
 
 
@@ -130,6 +131,40 @@ async def delete_user(
         raise HTTPException(status_code=404, detail="User not found")
     await db.delete(user)
     await db.commit()
+
+
+@router.post("/{user_id}/deactivate", response_model=UserPublicSchema)
+async def deactivate_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(require_admin),
+):
+    if current_user.id == user_id:
+        raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
+    result = await db.execute(select(UserORM).where(UserORM.id == user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = False
+    await db.commit()
+    await db.refresh(user)
+    return _to_public(user)
+
+
+@router.post("/{user_id}/reactivate", response_model=UserPublicSchema)
+async def reactivate_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(require_admin),
+):
+    result = await db.execute(select(UserORM).where(UserORM.id == user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = True
+    await db.commit()
+    await db.refresh(user)
+    return _to_public(user)
 
 
 @router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)

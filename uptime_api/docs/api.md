@@ -118,6 +118,7 @@ Authorization: Bearer upk_<chave>
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
 | GET | `/api/v1/public/status/{slug}` | none | Dados da Status Page |
+| GET | `/api/v1/public/status/{slug}/feed.xml` | none | Atom feed de eventos de status |
 
 ---
 

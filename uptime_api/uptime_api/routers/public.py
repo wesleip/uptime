@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
+from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uptime_api.auth.dependencies import get_db
 from uptime_api.database.models import (
     CheckORM,
+    EventORM,
     IncidentORM,
     MaintenanceWindowORM,
     ServiceORM,
@@ -277,3 +279,121 @@ async def public_status_page(slug: str, db: AsyncSession = Depends(get_db)):
         "past_maintenance":      past_maintenance,
         "generated_at":          now_utc.isoformat(),
     }
+
+
+# ── Atom feed ─────────────────────────────────────────────────────────────────
+
+def _atom_ts(dt: datetime) -> str:
+    if not dt.tzinfo:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@router.get("/status/{slug}/feed.xml")
+async def status_feed(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(StatusPageORM).where(StatusPageORM.slug == slug))
+    page = result.scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=404, detail="Status page not found")
+
+    service_ids = page.service_ids or []
+    now_utc = datetime.now(timezone.utc)
+    since = now_utc - timedelta(days=30)
+
+    # Service name lookup
+    svc_names: dict[int, str] = {}
+    if service_ids:
+        svc_result = await db.execute(
+            select(ServiceORM.id, ServiceORM.name).where(ServiceORM.id.in_(service_ids))
+        )
+        svc_names = {row.id: row.name for row in svc_result.all()}
+
+    # Recent status-change events (DOWN / DEGRADED / UP) — last 30 days
+    entries: list[dict] = []
+    if service_ids:
+        ev_result = await db.execute(
+            select(EventORM)
+            .where(EventORM.service_id.in_(service_ids))
+            .where(EventORM.type.in_(["DOWN", "DEGRADED", "UP"]))
+            .where(EventORM.created_at >= since)
+            .order_by(EventORM.created_at.desc())
+            .limit(50)
+        )
+        for ev in ev_result.scalars().all():
+            svc_name = svc_names.get(ev.service_id, f"Service {ev.service_id}")
+            if ev.type == "DOWN":
+                title = f"Outage: {svc_name}"
+                summary = f"{svc_name} is DOWN."
+            elif ev.type == "DEGRADED":
+                title = f"Degraded: {svc_name}"
+                summary = f"{svc_name} is experiencing degraded performance."
+            else:
+                title = f"Recovered: {svc_name}"
+                summary = f"{svc_name} is back UP."
+            entries.append({
+                "id": f"urn:event:{ev.id}",
+                "title": title,
+                "summary": summary,
+                "updated": _atom_ts(ev.created_at),
+            })
+
+    # Also include active incidents as entries
+    if service_ids:
+        inc_result = await db.execute(
+            select(IncidentORM)
+            .where(IncidentORM.service_id.in_(service_ids))
+            .where(IncidentORM.created_at >= since)
+            .order_by(IncidentORM.created_at.desc())
+            .limit(20)
+        )
+        for inc in inc_result.scalars().all():
+            svc_name = svc_names.get(inc.service_id, f"Service {inc.service_id}")
+            resolved = " (resolved)" if inc.resolved_at else ""
+            entries.append({
+                "id": f"urn:incident:{inc.id}",
+                "title": f"Incident: {inc.title}{resolved}",
+                "summary": f"{svc_name} — {inc.status}" + (f". {inc.updates[-1]['message']}" if inc.updates else ""),
+                "updated": _atom_ts(inc.resolved_at or inc.created_at),
+            })
+
+    # Sort all entries by updated desc, keep top 50
+    entries.sort(key=lambda e: e["updated"], reverse=True)
+    entries = entries[:50]
+
+    feed_updated = entries[0]["updated"] if entries else _atom_ts(now_utc)
+
+    base = str(request.base_url).rstrip("/")
+    feed_url = f"{base}/api/v1/public/status/{slug}/feed.xml"
+    page_url = f"{base}/status/{slug}"
+
+    def xe(s: str) -> str:
+        return escape(s, quote=True)
+
+    items_xml = "\n".join(
+        f"  <entry>\n"
+        f"    <id>{xe(e['id'])}</id>\n"
+        f"    <title>{xe(e['title'])}</title>\n"
+        f"    <updated>{e['updated']}</updated>\n"
+        f"    <summary>{xe(e['summary'])}</summary>\n"
+        f"  </entry>"
+        for e in entries
+    )
+
+    atom = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<feed xmlns="http://www.w3.org/2005/Atom">\n'
+        f"  <title>{xe(page.title)} Status</title>\n"
+        f"  <subtitle>{xe(page.description or '')}</subtitle>\n"
+        f'  <link href="{xe(page_url)}" rel="alternate"/>\n'
+        f'  <link href="{xe(feed_url)}" rel="self"/>\n'
+        f"  <id>{xe(feed_url)}</id>\n"
+        f"  <updated>{feed_updated}</updated>\n"
+        f"{items_xml}\n"
+        "</feed>"
+    )
+
+    return Response(
+        content=atom,
+        media_type="application/atom+xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=60"},
+    )

@@ -636,6 +636,22 @@ export default function StatusPage() {
               {summary.label}
             </div>
           )}
+          <div>
+            <a
+              href={`/api/v1/public/status/${slug}/feed.xml`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 transition-colors"
+              title="Subscribe to Atom feed"
+            >
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                <circle cx="3" cy="13" r="2"/>
+                <path d="M1 5.5A.5.5 0 0 1 1.5 5C8.404 5 14 10.596 14 17.5a.5.5 0 0 1-1 0C13 11.148 7.852 6 1.5 6a.5.5 0 0 1-.5-.5z" transform="scale(0.8) translate(0.5, -3)"/>
+                <path d="M1 2.5A.5.5 0 0 1 1.5 2C9.06 2 15 7.94 15 15.5a.5.5 0 0 1-1 0C14 8.492 8.508 3 1.5 3a.5.5 0 0 1-.5-.5z" transform="scale(0.75) translate(0.5, -3.5)"/>
+              </svg>
+              Subscribe
+            </a>
+          </div>
         </div>
 
         {/* ── Scheduled maintenance ──────────────────────────────── */}

@@ -106,7 +106,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
      - Solução: adicionar _audit() nas funções listadas acima.
      - Referência: routers/users.py:135-165, routers/apikeys.py
 
-[TODO] Q4  Dependências circulares entre serviços                   [P] MÉDIO
+[DONE] Q4  Dependências circulares entre serviços                   [P] MÉDIO
      - depends_on não valida existência do serviço nem detecta ciclos
        (A→B e B→A simultâneos causam loop infinito no cálculo de
        AFFECTED).

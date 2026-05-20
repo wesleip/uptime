@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
 from uptime_api.limiter import limiter
 from uptime_api.utils.audit import audit as _audit
+from uptime_api.utils.deps import validate_depends_on
 from uptime_api.database.models import (
     CheckORM,
     EventORM,
@@ -116,6 +117,9 @@ async def create_service(
     db: AsyncSession = Depends(get_db),
     current_user: UserORM = Depends(get_current_user),
 ):
+    if service.depends_on is not None:
+        await validate_depends_on(db, service.depends_on)
+
     new_service = ServiceORM(
         name=service.name,
         url=service.url,
@@ -438,9 +442,10 @@ async def update_service(
     if current_user.role != "admin" and s.created_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
 
-    # prevent self-dependency
-    if service_data.depends_on is not None and service_data.depends_on == s.id:
-        raise HTTPException(status_code=400, detail="A service cannot depend on itself")
+    if service_data.depends_on is not None:
+        if service_data.depends_on == s.id:
+            raise HTTPException(status_code=400, detail="A service cannot depend on itself")
+        await validate_depends_on(db, service_data.depends_on, service_id=s.id)
 
     _tracked = ["name", "url", "tags", "group_id", "depends_on", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",

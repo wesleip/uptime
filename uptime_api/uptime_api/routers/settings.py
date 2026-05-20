@@ -34,6 +34,7 @@ class SettingsPayload(BaseModel):
     check_retention_days: int = 90
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
+    global_blackout: bool = False
 
     @model_validator(mode="after")
     def validate_latency_order(self):
@@ -66,6 +67,7 @@ async def get_settings(
         "check_retention_days": s.check_retention_days if s.check_retention_days is not None else 90,
         "webhook_template": s.webhook_template or "",
         "enable_anomaly_detection": bool(s.enable_anomaly_detection),
+        "global_blackout": bool(s.global_blackout),
     }
 
 
@@ -95,6 +97,7 @@ async def update_settings(
     s.check_retention_days = payload.check_retention_days
     s.webhook_template = payload.webhook_template or None
     s.enable_anomaly_detection = payload.enable_anomaly_detection
+    s.global_blackout = payload.global_blackout
     await db.commit()
     return {"message": "Settings updated"}
 

@@ -78,6 +78,7 @@ class SettingsSnapshot:
     discord_webhook_url: str = ""
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
+    global_blackout: bool = False
 
 
 # =========================================================
@@ -570,6 +571,7 @@ async def _tick():
             discord_webhook_url=settings_orm.discord_webhook_url or "",
             webhook_template=settings_orm.webhook_template or "",
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
+            global_blackout=bool(settings_orm.global_blackout),
         )
 
         snapshots = [
@@ -712,7 +714,7 @@ async def _tick():
                                 status="ACTIVE",
                                 created_at=now_utc,
                             ))
-                            if not _is_silenced(alert_silences, snap.id, now):
+                            if not _is_silenced(alert_silences, snap.id, now) and not g.global_blackout:
                                 await _notify_ssl_expiry(snap, g, days_left)
                     else:
                         # Cert renewed — resolve open SSL_EXPIRY alerts
@@ -736,31 +738,32 @@ async def _tick():
 
                 rule = _get_alert_rule(alert_rules, snap.id)
                 threshold = rule["min_consecutive_failures"] if rule else 1
-                silenced = _is_silenced(alert_silences, snap.id, now)
+                silenced = _is_silenced(alert_silences, snap.id, now) or g.global_blackout
 
                 if new_status in ("DOWN", "DEGRADED") and service.failure_count >= threshold:
-                    existing = await session.execute(
-                        select(AlertORM).where(
-                            AlertORM.service_id == snap.id,
-                            AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
-                        ).limit(1)
-                    )
-                    if existing.scalar_one_or_none() is None:
-                        session.add(AlertORM(
-                            service_id=snap.id,
-                            type=new_status,
-                            status="ACTIVE",
-                            created_at=now_utc,
-                        ))
-                        if not silenced:
-                            should_notify = True
-                            if rule:
-                                if new_status == "DOWN" and not rule["notify_down"]:
-                                    should_notify = False
-                                elif new_status == "DEGRADED" and not rule["notify_degraded"]:
-                                    should_notify = False
-                            if should_notify:
-                                await _notify(snap, g, prev_status, new_status)
+                    if not g.global_blackout:
+                        existing = await session.execute(
+                            select(AlertORM).where(
+                                AlertORM.service_id == snap.id,
+                                AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                            ).limit(1)
+                        )
+                        if existing.scalar_one_or_none() is None:
+                            session.add(AlertORM(
+                                service_id=snap.id,
+                                type=new_status,
+                                status="ACTIVE",
+                                created_at=now_utc,
+                            ))
+                            if not silenced:
+                                should_notify = True
+                                if rule:
+                                    if new_status == "DOWN" and not rule["notify_down"]:
+                                        should_notify = False
+                                    elif new_status == "DEGRADED" and not rule["notify_degraded"]:
+                                        should_notify = False
+                                if should_notify:
+                                    await _notify(snap, g, prev_status, new_status)
 
                 elif new_status == "UP" and prev_status in ("DOWN", "DEGRADED"):
                     active_q = await session.execute(

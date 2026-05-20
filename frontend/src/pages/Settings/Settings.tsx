@@ -20,6 +20,7 @@ interface SettingsData {
   check_retention_days: number;
   webhook_template: string;
   enable_anomaly_detection: boolean;
+  global_blackout: boolean;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -309,6 +310,28 @@ export default function Settings() {
 
       {/* ── Monitoring ── */}
       <Section title="Monitoring" description="Control how services are checked">
+
+        {/* Global blackout banner */}
+        {form.global_blackout && (
+          <div className="mb-4 flex items-start gap-3 p-3 rounded-lg bg-error/10 border border-error/30">
+            <span className="text-error text-sm mt-0.5">⛔</span>
+            <div>
+              <p className="text-sm font-semibold text-error">Global monitoring blackout is active</p>
+              <p className="text-xs text-secondary-light mt-0.5">
+                Checks are still running but all alerts and notifications are suppressed.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="mb-4">
+          <Toggle
+            label="Global monitoring blackout"
+            description="Suppress all alerts and notifications globally. Checks continue running and service status still updates, but no alerts are created and no webhooks/Slack/Discord messages are sent."
+            checked={form.global_blackout}
+            onChange={(v) => set("global_blackout", v)}
+          />
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Check interval" unit="seconds" hint="How often each service is polled">

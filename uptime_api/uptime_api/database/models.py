@@ -188,6 +188,7 @@ class SettingsORM(Base):
     check_retention_days: Mapped[int] = mapped_column(Integer, default=90)
     webhook_template: Mapped[Optional[str]] = mapped_column(Text(), nullable=True)
     enable_anomaly_detection: Mapped[bool] = mapped_column(Boolean, default=False)
+    global_blackout: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class IncidentORM(Base):

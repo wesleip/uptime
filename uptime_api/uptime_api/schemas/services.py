@@ -83,6 +83,18 @@ class ServiceConfigSchema(BaseModel):
         return self
 
 
+class BatchIdsSchema(BaseModel):
+    ids: List[int]
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        if not self.ids:
+            raise ValueError("ids list must not be empty")
+        if len(self.ids) > 100:
+            raise ValueError("Maximum 100 ids per batch operation")
+        return self
+
+
 class BulkConfigSchema(BaseModel):
     ids: List[int]
     check_interval: Optional[int] = None
@@ -90,6 +102,14 @@ class BulkConfigSchema(BaseModel):
     max_retries: Optional[int] = None
     up_latency: Optional[int] = None
     degraded_latency: Optional[int] = None
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        if not self.ids:
+            raise ValueError("ids list must not be empty")
+        if len(self.ids) > 100:
+            raise ValueError("Maximum 100 ids per batch operation")
+        return self
 
 
 class MaintenanceWindowCreate(BaseModel):

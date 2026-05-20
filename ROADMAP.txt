@@ -27,7 +27,7 @@ BLOCO 1 — SEGURANÇA CRÍTICA
        SECRET_KEY e SMTP_PASS imediatamente.
      - Referência: uptime_api/.env
 
-[TODO] S2  Batch endpoints sem autorização de admin                 [P] CRÍTICO
+[DONE] S2  Batch endpoints sem autorização de admin                 [P] CRÍTICO
      - POST /services/batch/pause, /batch/resume, /batch/config usam
        apenas get_current_user — qualquer usuário comum pode pausar ou
        reconfigurar todos os serviços do sistema.
@@ -92,7 +92,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
          GROUP BY service_id
      - Referência: uptime_api/uptime_api/routers/analytics.py:56-68
 
-[TODO] Q2  Payloads dict sem schema Pydantic                        [P] MÉDIO
+[DONE] Q2  Payloads dict sem schema Pydantic                        [P] MÉDIO
      - batch_pause, batch_resume, batch_delete, regras de alerta recebem
        payload: dict sem validação. Aceita campos inesperados, não
        documenta no OpenAPI, sem mensagens de erro úteis.

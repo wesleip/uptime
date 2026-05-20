@@ -20,6 +20,7 @@ from uptime_api.database.models import (
     UserORM,
 )
 from uptime_api.schemas.services import (
+    BatchIdsSchema,
     BulkConfigSchema,
     IncidentCreate,
     IncidentPublic,
@@ -513,14 +514,11 @@ async def delete_service(
 # =========================================================
 @router.post("/batch/pause")
 async def batch_pause(
-    payload: dict,
+    payload: BatchIdsSchema,
     db: AsyncSession = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_admin),
 ):
-    ids = [int(i) for i in payload.get("ids", [])]
-    if not ids:
-        raise HTTPException(status_code=400, detail="No ids provided")
-    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(payload.ids)))
     services = result.scalars().all()
     now = datetime.now(timezone.utc)
     for s in services:
@@ -534,14 +532,11 @@ async def batch_pause(
 
 @router.post("/batch/resume")
 async def batch_resume(
-    payload: dict,
+    payload: BatchIdsSchema,
     db: AsyncSession = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_admin),
 ):
-    ids = [int(i) for i in payload.get("ids", [])]
-    if not ids:
-        raise HTTPException(status_code=400, detail="No ids provided")
-    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(payload.ids)))
     services = result.scalars().all()
     now = datetime.now(timezone.utc)
     for s in services:
@@ -554,14 +549,11 @@ async def batch_resume(
 
 @router.post("/batch/delete")
 async def batch_delete(
-    payload: dict,
+    payload: BatchIdsSchema,
     db: AsyncSession = Depends(get_db),
     current_user: UserORM = Depends(get_current_user),
 ):
-    ids = [int(i) for i in payload.get("ids", [])]
-    if not ids:
-        raise HTTPException(status_code=400, detail="No ids provided")
-    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(ids)))
+    result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(payload.ids)))
     services = result.scalars().all()
     deleted = skipped = 0
     for s in services:
@@ -579,10 +571,8 @@ async def batch_delete(
 async def batch_config(
     payload: BulkConfigSchema,
     db: AsyncSession = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_admin),
 ):
-    if not payload.ids:
-        raise HTTPException(status_code=400, detail="No ids provided")
     result = await db.execute(select(ServiceORM).where(ServiceORM.id.in_(payload.ids)))
     services = result.scalars().all()
 

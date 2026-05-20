@@ -1,0 +1,376 @@
+ANÁLISE TÉCNICA E ROADMAP DE PRODUTO — UPTIME MONITOR
+Gerado em: 2026-05-20
+================================================================================
+
+Este documento consolida a análise de segurança, qualidade de código e
+comparação com concorrentes (BetterUptime, UptimeRobot, Pingdom, Oh Dear,
+Instatus, Hyperping, StatusCake). Cada item tem severidade, esforço estimado
+e referência de arquivo quando aplicável.
+
+Legenda esforço: [P] Pequeno (<4h)  [M] Médio (1-3 dias)  [G] Grande (>3 dias)
+Legenda status:  [TODO] pendente    [DONE] implementado
+
+
+================================================================================
+BLOCO 1 — SEGURANÇA CRÍTICA
+(Fazer antes de qualquer feature nova — risco real de comprometimento)
+================================================================================
+
+[DONE] S1  .env no repositório Git                                  [P] CRÍTICO
+     - uptime_api/.env rastreado com DATABASE_URL, SECRET_KEY e
+       credenciais SMTP visíveis a qualquer pessoa com acesso ao repo.
+     - Solução imediata:
+         echo "uptime_api/.env" >> .gitignore
+         git rm --cached uptime_api/.env
+         git filter-repo --path uptime_api/.env --invert-paths
+     - Após purgar o histórico: rotacionar DATABASE_URL password,
+       SECRET_KEY e SMTP_PASS imediatamente.
+     - Referência: uptime_api/.env
+
+[TODO] S2  Batch endpoints sem autorização de admin                 [P] CRÍTICO
+     - POST /services/batch/pause, /batch/resume, /batch/config usam
+       apenas get_current_user — qualquer usuário comum pode pausar ou
+       reconfigurar todos os serviços do sistema.
+     - Solução: trocar Depends(get_current_user) por Depends(require_admin)
+       nas três funções.
+     - Referência: uptime_api/uptime_api/routers/services.py ~514-580
+
+[TODO] S3  Zero rate limiting em toda a aplicação                   [M] CRÍTICO
+     - Nenhum endpoint possui throttling. Login pode ser atacado por
+       força bruta sem limite. Import em massa pode ser abusado.
+       Endpoints de analytics podem ser varridos continuamente.
+     - Solução: adicionar SlowAPI (pip install slowapi) com limites:
+         Login:          5 req/min por IP
+         Endpoints auth: 60 req/min por usuário
+         Import/bulk:    10 req/min por usuário
+         Leitura geral:  300 req/min por usuário
+     - Referência: uptime_api/uptime_api/app.py
+
+[TODO] S4  SSRF via webhook URLs                                    [P] ALTO
+     - slack_webhook_url e discord_webhook_url são salvos e disparados
+       sem validar se o host aponta para IPs privados.
+       Atacante pode configurar http://169.254.169.254 (AWS metadata),
+       http://10.0.0.1, http://localhost etc.
+     - Solução: validar no schema que a URL é HTTPS e que o host
+       resolvido não pertence aos ranges: 127.0.0.0/8, 10.0.0.0/8,
+       172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16.
+     - Referência: uptime_api/uptime_api/schemas/services.py
+                   uptime_api/uptime_api/services/monitor.py ~_send_webhook
+
+[DONE] S5  SECRET_KEY com fallback hardcoded                        [P] ALTO
+     - jwt.py usa fallback "change-me-in-production-please" se a env var
+       não estiver definida. Em produção sem .env configurado, qualquer
+       pessoa pode forjar tokens JWT.
+     - Solução: remover o default e lançar ValueError na inicialização:
+         SECRET_KEY = os.environ["SECRET_KEY"]  # KeyError se ausente
+     - Referência: uptime_api/uptime_api/auth/jwt.py:6
+
+[DONE] S6  COOKIE_SECURE padrão false                               [P] ALTO
+     - Cookie JWT enviado por HTTP por padrão. Se implantado em
+       produção sem configurar COOKIE_SECURE=true, token pode ser
+       interceptado em redes não-TLS.
+     - Solução: inverter o padrão — true por default, false apenas
+       quando COOKIE_INSECURE=true (opt-in explícito para dev).
+     - Referência: uptime_api/uptime_api/routers/auth.py:15
+
+
+================================================================================
+BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
+(Sem estes, a aplicação não escala além de dezenas de serviços)
+================================================================================
+
+[TODO] Q1  N+1 no endpoint GET /analytics/                          [M] ALTO
+     - O endpoint busca todos os checks em memória e itera em Python
+       para calcular uptime por serviço. Com 100 serviços e 10k checks
+       cada = 1M iterações em Python por requisição.
+     - O padrão correto já existe em public.py (GROUP BY + CASE):
+         SELECT service_id,
+                COUNT(*) AS total,
+                COUNT(CASE WHEN status='DOWN' THEN 1 END) AS down_c,
+                COUNT(CASE WHEN status='DEGRADED' THEN 1 END) AS deg_c
+         FROM checks WHERE timestamp >= since
+         GROUP BY service_id
+     - Referência: uptime_api/uptime_api/routers/analytics.py:56-68
+
+[TODO] Q2  Payloads dict sem schema Pydantic                        [P] MÉDIO
+     - batch_pause, batch_resume, batch_delete, regras de alerta recebem
+       payload: dict sem validação. Aceita campos inesperados, não
+       documenta no OpenAPI, sem mensagens de erro úteis.
+     - Solução: criar schemas explícitos (ex: class BatchIdsSchema).
+     - Referência: services.py:514-575, alerts.py:149,176
+
+[TODO] Q3  Audit log incompleto                                     [P] MÉDIO
+     - Operações não auditadas: troca de senha própria, geração de API
+       key, deactivate/reactivate de usuário, batch operations.
+     - Risco: impossível investigar um incidente de segurança.
+     - Solução: adicionar _audit() nas funções listadas acima.
+     - Referência: routers/users.py:135-165, routers/apikeys.py
+
+[TODO] Q4  Dependências circulares entre serviços                   [P] MÉDIO
+     - depends_on não valida existência do serviço nem detecta ciclos
+       (A→B e B→A simultâneos causam loop infinito no cálculo de
+       AFFECTED).
+     - Solução: ao salvar, verificar que o serviço pai existe e rodar
+       DFS no grafo de dependências para detectar ciclo.
+     - Referência: services.py:458-459
+
+[TODO] Q5  Template de webhook sem sanitização                      [P] MÉDIO
+     - _render_webhook_template() usa str.replace() puro. Sem restrição
+       ao que pode ser injetado (ex: template com newlines quebrando
+       JSON, valores que escapam o contexto esperado).
+     - Solução: validar que o template é JSON válido antes de salvar;
+       sanitizar os valores substituídos (strip whitespace, escapar
+       aspas no contexto JSON).
+     - Referência: monitor.py:_render_webhook_template
+
+[TODO] Q6  Índice faltando em events.service_id                     [P] MÉDIO
+     - A tabela events cresce indefinidamente (cada check que muda
+       status gera um evento). Queries por service_id ficam lentas
+       sem índice.
+     - Solução: migration adicionando Index("ix_events_service_id",
+       EventORM.service_id).
+     - Referência: database/models.py (EventORM)
+
+[TODO] Q7  Sem limite em updates por incidente                      [P] BAIXO
+     - Um incidente pode acumular updates ilimitados, crescendo o JSON
+       armazenado em IncidentORM.updates indefinidamente.
+     - Solução: validar len(inc.updates) < 100 antes de append.
+     - Referência: services.py:1152-1181
+
+[TODO] Q8  CORS allow_methods=["*"]                                 [P] BAIXO
+     - Permite qualquer método HTTP. Deveria ser explícito:
+       ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+     - Referência: app.py:26
+
+
+================================================================================
+BLOCO 3 — FUNCIONALIDADES DE PRODUTO (ROADMAP)
+(Ordenado por impacto de mercado × esforço de implementação)
+================================================================================
+
+------------------------------------------------------------------------
+SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
+------------------------------------------------------------------------
+
+[TODO] F1  Heartbeat / Cron Job monitoring                          [M] ★★★★★
+     - Todos os top concorrentes têm. Gera uma URL única por serviço;
+       o job externo pinga essa URL a cada execução. Se o ping não
+       chegar no intervalo configurado, o serviço vai DOWN.
+     - Ideal para monitorar backups, ETLs, jobs noturnos — sem precisar
+       de acesso externo ao servidor.
+     - Backend: novo MonitorType "HEARTBEAT", endpoint público
+       POST /api/v1/public/heartbeat/{token}, campo last_ping em
+       ServiceORM, lógica no monitor loop para checar intervalo.
+     - Frontend: novo tipo no ServiceModal + instrução de uso.
+
+[TODO] F2  Microsoft Teams notifications                            [P] ★★★★☆
+     - Formato de card diferente do Slack (Adaptive Cards).
+       Campo teams_webhook_url em ServiceORM + SettingsORM.
+       Disparar em _notify junto com Slack/Discord.
+     - Muito solicitado em ambientes corporativos.
+
+[TODO] F3  Telegram notifications                                   [P] ★★★★☆
+     - Bot API: POST https://api.telegram.org/bot{token}/sendMessage
+       com chat_id configurável. Campo telegram_bot_token e
+       telegram_chat_id em Settings.
+     - Popular no Brasil e na Europa — diferencial relevante.
+
+[TODO] F4  Escalation policy (on-call)                              [G] ★★★★☆
+     - Se o alerta não for reconhecido (ACK) em N minutos, escalar para
+       o próximo canal/pessoa. Ex: Slack → se sem ACK em 5 min → email
+       → se sem ACK em 10 min → SMS.
+     - Backend: tabela EscalationPolicyORM com steps (canal, delay_min,
+       target). Monitor loop verifica alerts sem ACK e dispara próximo
+       step.
+     - Diferencial forte do BetterUptime.
+
+[TODO] F5  PagerDuty e OpsGenie integration                         [M] ★★★☆☆
+     - Integração direta (não apenas webhook genérico):
+       PagerDuty Events API v2 (routing_key + payload padrão).
+       OpsGenie Alert API.
+       Campos pagerduty_key e opsgenie_key em SettingsORM.
+
+------------------------------------------------------------------------
+SPRINT B — STATUS PAGE (conversão e visibilidade)
+------------------------------------------------------------------------
+
+[TODO] F6  Subscriber notifications na Status Page                  [M] ★★★★★
+     - Visitantes da status page se inscrevem com email para receber
+       alertas de incidentes.
+     - Backend: tabela StatusPageSubscriberORM (email, slug, token,
+       confirmed_at). Endpoint público POST /subscribe + GET
+       /confirm/{token}. Disparar email via SMTP existente ao criar
+       incidente ou ao status DOWN.
+     - Frontend: formulário de inscrição no rodapé da status page
+       pública.
+
+[TODO] F7  Custom domain na Status Page                             [G] ★★★★☆
+     - Ex: status.suaempresa.com → nginx resolve pelo Host header
+       em vez do slug.
+     - Backend: campo custom_domain em StatusPageORM, middleware que
+       busca status page pelo Host da requisição.
+     - Requer: nginx config dinâmica + certificado ACME (Let's Encrypt)
+       por domínio. Alto esforço mas é o padrão do mercado.
+
+[TODO] F8  Status Page com senha (interna)                          [P] ★★★☆☆
+     - Para status pages corporativas não públicas.
+     - Campo password_hash em StatusPageORM. Endpoint retorna 401 se
+       não autenticado; frontend exibe tela de senha antes do conteúdo.
+
+[TODO] F9  Recurring maintenance windows                            [M] ★★★☆☆
+     - "Toda segunda às 02:00 por 30 min" via recurrence_rule
+       (iCal RRULE: FREQ=WEEKLY;BYDAY=MO).
+     - Backend: campo recurrence_rule em MaintenanceWindowORM,
+       geração de próxima janela no monitor loop.
+
+------------------------------------------------------------------------
+SPRINT C — OBSERVABILIDADE E INTEGRAÇÕES
+------------------------------------------------------------------------
+
+[TODO] F10 Prometheus /metrics endpoint                             [P] ★★★★☆
+     - GET /api/v1/metrics retorna formato Prometheus text:
+         uptime_service_status{service="api",id="1"} 1
+         uptime_service_latency_ms{service="api",id="1"} 43.2
+         uptime_checks_total{service="api"} 8640
+     - Zero custo, integra nativamente com Grafana Cloud e qualquer
+       stack de observabilidade existente.
+
+[TODO] F11 Relatório semanal/mensal automático por email            [M] ★★★★☆
+     - Toda segunda-feira: email com resumo dos últimos 7 dias —
+       uptime %, incidentes, serviços com violação de SLA.
+       Usando dados já calculados em analytics.
+     - Backend: CRON job via APScheduler ou celery beat, template
+       HTML de email.
+
+[TODO] F12 Check de múltiplas localizações                          [G] ★★★★☆
+     - Workers externos (agentes leves) fazem o check e postam
+       resultado via POST /api/v1/internal/check-result com token.
+       O monitor principal agrega: DOWN apenas se N de M localizações
+       falharem.
+     - Elimina falsos positivos de problemas de rede locais.
+       Diferencial do Pingdom e UptimeRobot.
+
+[TODO] F13 Flap detection (anti-bounce)                             [P] ★★★☆☆
+     - Evitar spam de alertas quando serviço oscila UP/DOWN
+       rapidamente. Só notificar se o serviço permanecer DOWN por
+       pelo menos N checks consecutivos (já existe max_retries,
+       mas não para recuperação).
+     - Adicionar campo min_recovery_checks em AlertRuleORM:
+       só notificar RECOVERY após N checks UP consecutivos.
+
+[TODO] F14 Screenshot on failure                                    [G] ★★★☆☆
+     - Ao detectar DOWN em serviço HTTP, tirar screenshot com
+       Playwright headless e armazenar (S3 / diretório local).
+       Exibir thumbnail em ServiceDetails.
+     - Diferencial visual forte do BetterUptime.
+     - Requer: playwright instalado no container, storage de blobs.
+
+------------------------------------------------------------------------
+SPRINT D — EXPANSÃO DE PRODUTO (longo prazo)
+------------------------------------------------------------------------
+
+[TODO] F15 Multi-step / transaction monitoring                      [G] ★★★☆☆
+     - Verificar um fluxo completo: POST login → extrair token →
+       GET recurso autenticado → verificar campo no response.
+       Definido como lista de steps em JSON no ServiceORM.
+     - Diferencial do Oh Dear, Checkly e Pingdom Advanced.
+
+[TODO] F16 Multi-tenancy / workspaces                               [G] ★★★☆☆
+     - Para virar SaaS público com planos pagos. Requer organization_id
+       em todas as entidades, isolamento de dados, billing.
+     - Maior esforço de toda a lista — planejar schema antes de
+       qualquer outra feature nova para não ter retrabalho.
+
+[TODO] F17 Integração Zapier / Make                                 [G] ★★★☆☆
+     - Registrar como app no Zapier com triggers (service down,
+       service up, incident created) e actions (create silence,
+       pause service).
+     - Aumenta distribuição orgânica sem custo de marketing.
+
+[TODO] F18 Browser / Synthetic monitoring                           [G] ★★☆☆☆
+     - Playwright headless simulando navegação real — carregamento de
+       JS, SPAs, fluxo de checkout.
+     - Define o teto do produto. Checkly e Selenium WebDriver já fazem.
+
+[TODO] F19 SMS notifications (Twilio / Vonage)                      [M] ★★☆☆☆
+     - Campo phone_number em UserORM + Twilio API para envio.
+       Custo variável por SMS — requer modelo de billing.
+
+[TODO] F20 White-label / custom branding para MSPs                  [G] ★★☆☆☆
+     - Remover todas as referências à marca própria, permitir logo,
+       cores e domínio customizados por workspace. Para revendedores.
+
+
+================================================================================
+ORDEM DE ATAQUE RECOMENDADA
+================================================================================
+
+Ciclo 1 — Segurança (esta semana, não negociável)
+─────────────────────────────────────────────────
+  1. S1  .env fora do git + rotação de credenciais
+  2. S2  require_admin nos batch endpoints
+  3. S5  SECRET_KEY sem fallback
+  4. S6  COOKIE_SECURE padrão true
+  5. S3  Rate limiting com SlowAPI
+  6. S4  Validação SSRF em webhook URLs
+
+Ciclo 2 — Qualidade (próximas 2 semanas)
+─────────────────────────────────────────
+  7. Q1  N+1 no analytics — GROUP BY SQL
+  8. Q2  Schemas Pydantic nos batch endpoints
+  9. Q3  Audit log completo
+ 10. Q4  Validação de dependências circulares
+ 11. Q6  Índice em events.service_id
+
+Ciclo 3 — Produto Sprint A (1 mês)
+────────────────────────────────────
+ 12. F1  Heartbeat / cron monitoring          ← maior gap vs. concorrentes
+ 13. F2  Microsoft Teams notifications
+ 14. F3  Telegram notifications
+ 15. F10 Prometheus /metrics
+
+Ciclo 4 — Produto Sprint B (2 meses)
+──────────────────────────────────────
+ 16. F6  Subscriber notifications na status page
+ 17. F11 Relatório semanal por email
+ 18. F13 Flap detection
+ 19. F8  Status page com senha
+
+Ciclo 5 — Produto Sprint C/D (3-6 meses)
+──────────────────────────────────────────
+ 20. F4  Escalation policy (on-call)
+ 21. F5  PagerDuty / OpsGenie integration
+ 22. F12 Check de múltiplas localizações
+ 23. F7  Custom domain na status page
+ 24. F9  Recurring maintenance windows
+ 25. F14 Screenshot on failure
+ 26. F15 Multi-step monitoring
+ 27. F16 Multi-tenancy (planejar schema cedo)
+
+
+================================================================================
+DÍVIDA TÉCNICA PENDENTE DO BACKLOG ORIGINAL
+================================================================================
+
+Todos os itens do BACKLOG.txt foram implementados (ver [DONE] em cada item).
+Este ROADMAP.txt substitui o BACKLOG como referência principal de evolução.
+
+
+================================================================================
+NOTAS TÉCNICAS
+================================================================================
+
+- F1 (Heartbeat): o monitor loop já tem a estrutura para novos MonitorType;
+  o maior trabalho é a lógica de "prazo expirado" (inverso do check normal).
+
+- F12 (multi-localização): antes de implementar workers externos, garantir
+  que S3 (rate limiting) e autenticação de worker por token estejam prontos.
+
+- F16 (multi-tenancy): se for prioritário, deve ser feito ANTES de F7, F9,
+  F12 para evitar migration complexa de dados já existentes.
+
+- Q1 (N+1 analytics): a função em public.py já demonstra o padrão correto
+  com GROUP BY — reutilizar diretamente em analytics.py.
+
+- Para F6 (subscribers): o SMTP já está configurado; o trabalho é só a
+  tabela de subscribers, o double-opt-in e o template de email.

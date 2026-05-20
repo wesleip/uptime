@@ -12,7 +12,8 @@ from uptime_api.database.models import UserORM
 
 router = APIRouter()
 
-_COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+# Secure by default. Set COOKIE_INSECURE=true only in local development.
+_COOKIE_SECURE = os.getenv("COOKIE_INSECURE", "false").lower() != "true"
 _COOKIE_MAX_AGE = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480")) * 60
 
 

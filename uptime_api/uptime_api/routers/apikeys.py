@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uptime_api.auth.dependencies import get_current_user, get_db
 from uptime_api.database.models import ApiKeyORM, UserORM
+from uptime_api.utils.audit import audit as _audit
 
 router = APIRouter()
 
@@ -78,6 +79,7 @@ async def create_api_key(
         is_active=True,
     )
     db.add(key)
+    _audit(db, current_user, "API_KEY_CREATED", None, payload.name.strip())
     await db.commit()
     await db.refresh(key)
 
@@ -102,5 +104,6 @@ async def revoke_api_key(
     key = result.scalar_one_or_none()
     if key is None or key.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="API key not found")
+    _audit(db, current_user, "API_KEY_REVOKED", key.id, key.name)
     await db.delete(key)
     await db.commit()

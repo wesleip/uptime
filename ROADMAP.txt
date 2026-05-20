@@ -99,7 +99,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
      - Solução: criar schemas explícitos (ex: class BatchIdsSchema).
      - Referência: services.py:514-575, alerts.py:149,176
 
-[TODO] Q3  Audit log incompleto                                     [P] MÉDIO
+[DONE] Q3  Audit log incompleto                                     [P] MÉDIO
      - Operações não auditadas: troca de senha própria, geração de API
        key, deactivate/reactivate de usuário, batch operations.
      - Risco: impossível investigar um incidente de segurança.

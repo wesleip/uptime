@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uptime_api.auth.dependencies import get_current_user, get_db, require_admin
 from uptime_api.database.models import UserORM
 from uptime_api.limiter import limiter
+from uptime_api.utils.audit import audit as _audit
 from uptime_api.schemas.users import (
     AdminSetPasswordSchema,
     ChangePasswordSchema,
@@ -149,6 +150,7 @@ async def deactivate_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     user.is_active = False
+    _audit(db, current_user, "USER_DEACTIVATED", user.id, user.username)
     await db.commit()
     await db.refresh(user)
     return _to_public(user)
@@ -158,13 +160,14 @@ async def deactivate_user(
 async def reactivate_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    current_user: UserORM = Depends(require_admin),
 ):
     result = await db.execute(select(UserORM).where(UserORM.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     user.is_active = True
+    _audit(db, current_user, "USER_REACTIVATED", user.id, user.username)
     await db.commit()
     await db.refresh(user)
     return _to_public(user)
@@ -182,6 +185,7 @@ async def change_own_password(
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     current_user.hashed_password = bcrypt.hashpw(data.new_password.encode(), bcrypt.gensalt()).decode()
     current_user.must_change_password = False
+    _audit(db, current_user, "PASSWORD_CHANGED", current_user.id, current_user.username)
     await db.commit()
 
 
@@ -190,7 +194,7 @@ async def admin_set_password(
     user_id: int,
     data: AdminSetPasswordSchema,
     db: AsyncSession = Depends(get_db),
-    _: UserORM = Depends(require_admin),
+    current_user: UserORM = Depends(require_admin),
 ):
     if len(data.new_password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
@@ -200,4 +204,5 @@ async def admin_set_password(
         raise HTTPException(status_code=404, detail="User not found")
     user.hashed_password = bcrypt.hashpw(data.new_password.encode(), bcrypt.gensalt()).decode()
     user.must_change_password = True
+    _audit(db, current_user, "PASSWORD_RESET", user.id, user.username)
     await db.commit()

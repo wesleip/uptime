@@ -14,7 +14,7 @@ import {
 import api from "../../services/api";
 import { groupColor } from "../../utils/groupColor";
 import { useFavorites } from "../../hooks/useFavorites";
-import { IconStar, IconStarFilled } from "@tabler/icons-react";
+import { IconStar, IconStarFilled, IconCopy } from "@tabler/icons-react";
 
 const API_BASE = (api.defaults.baseURL ?? "http://localhost:8000").replace(/\/$/, "");
 import { useTheme } from "../../contexts/ThemeContext";
@@ -448,6 +448,12 @@ export default function ServiceDetails() {
     }
   }
 
+  async function handleClone() {
+    if (!service) return;
+    const res = await api.post(`/api/v1/services/${service.id}/clone`);
+    navigate(`/service-details/${res.data.id}`);
+  }
+
   async function handleSave() {
     if (!form) return;
     const { id: svcId, ...payload } = form;
@@ -812,6 +818,16 @@ export default function ServiceDetails() {
           >
             <Edit className="w-5 h-5" />
           </button>
+
+          {currentUser?.role === "admin" && (
+            <button
+              onClick={handleClone}
+              title="Clone service"
+              className="p-2 rounded-lg border border-neutral-medium bg-neutral-light text-secondary-light hover:text-secondary hover:bg-neutral-medium transition-colors"
+            >
+              <IconCopy size={20} stroke={1.5} />
+            </button>
+          )}
 
           {isPaused ? (
             <button onClick={handleResume} className="p-2 rounded-lg bg-success text-white hover:bg-primary-dark transition-colors">

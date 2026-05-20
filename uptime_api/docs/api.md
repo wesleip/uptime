@@ -50,6 +50,7 @@ Authorization: Bearer upk_<chave>
 | GET | `/api/v1/services/{id}/events` | user | Histórico de eventos |
 | POST | `/api/v1/services/{id}/pause` | admin | Pausar serviço |
 | POST | `/api/v1/services/{id}/resume` | admin | Retomar serviço |
+| POST | `/api/v1/services/{id}/clone` | admin | Clonar serviço |
 
 ---
 

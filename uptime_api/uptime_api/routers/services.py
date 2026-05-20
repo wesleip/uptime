@@ -641,6 +641,43 @@ async def resume_service(
 
 
 # =========================================================
+# CLONE
+# =========================================================
+@router.post("/{service_id}/clone", response_model=ServicePublicSchema, status_code=status.HTTP_201_CREATED)
+async def clone_service(
+    service_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserORM = Depends(require_admin),
+):
+    s = await _find(db, service_id)
+    clone = ServiceORM(
+        name=f"Copy of {s.name}",
+        url=s.url,
+        tags=list(s.tags or []),
+        group_id=s.group_id,
+        depends_on=s.depends_on,
+        monitor_type=s.monitor_type,
+        tcp_port=s.tcp_port,
+        dns_record_type=s.dns_record_type,
+        dns_expected_ip=s.dns_expected_ip,
+        ssl_alert_threshold=s.ssl_alert_threshold,
+        slack_webhook_url=s.slack_webhook_url,
+        discord_webhook_url=s.discord_webhook_url,
+        notes=s.notes,
+        sla_target=s.sla_target,
+        priority=s.priority,
+        created_by=current_user.id,
+    )
+    db.add(clone)
+    await db.commit()
+    await db.refresh(clone)
+    db.add(EventORM(service_id=clone.id, type="STARTED", created_at=datetime.now(timezone.utc)))
+    _audit(db, current_user, "CLONED", clone.id, clone.name, {"cloned_from": service_id})
+    await db.commit()
+    return _to_public(clone)
+
+
+# =========================================================
 # HISTORY / METRICS
 # =========================================================
 @router.get("/{service_id}/history")

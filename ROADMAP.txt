@@ -137,7 +137,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
      - Solução: validar len(inc.updates) < 100 antes de append.
      - Referência: services.py:1152-1181
 
-[TODO] Q8  CORS allow_methods=["*"]                                 [P] BAIXO
+[DONE] Q8  CORS allow_methods=["*"]                                 [P] BAIXO
      - Permite qualquer método HTTP. Deveria ser explícito:
        ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
      - Referência: app.py:26

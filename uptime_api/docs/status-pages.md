@@ -53,3 +53,15 @@ A URL da Status Page não requer autenticação. Compartilhe com clientes, usuá
 ## Gerenciar serviços exibidos
 
 Em qualquer momento, edite a Status Page para adicionar ou remover serviços. A mudança é refletida imediatamente.
+
+---
+
+## Atom feed
+
+Cada Status Page expõe um feed Atom 1.0 com os eventos de status e incidentes das últimas 48 horas (máximo 50 entradas):
+
+```
+GET /api/v1/public/status/{slug}/feed.xml
+```
+
+O feed é público, sem autenticação, e retorna `Content-Type: application/atom+xml` com `Cache-Control: max-age=60`. Compatível com qualquer leitor RSS/Atom.

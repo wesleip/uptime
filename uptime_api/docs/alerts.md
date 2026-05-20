@@ -35,6 +35,8 @@ Se um serviço não tiver regra própria, aplica-se a regra global (configuraç�
 
 Configure em **Settings → Notifications**:
 
+> **Restrição de segurança (todos os canais webhook):** URLs de webhook devem usar `https://` e apontar para hosts públicos. IPs privados, loopback e o endpoint de metadata AWS (`169.254.169.254`) são bloqueados na validação.
+
 ### Generic Webhook
 
 Envia um POST com payload JSON ao URL configurado. O payload padrão é:

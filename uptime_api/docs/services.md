@@ -90,6 +90,10 @@ Serviços com sobrescritas individuais são sinalizados em Settings → Monitori
 
 Suspende o monitoramento do serviço sem excluí-lo. O status fica congelado.
 
+### Clonar serviço
+
+O botão **Clone** em Service Details cria uma cópia do serviço com todas as configurações (tipo de monitor, thresholds, webhooks, tags, prioridade etc.). O nome recebe o sufixo `(copy)` e o clone é criado com status neutro, pronto para ser editado.
+
 ### Detalhes do serviço
 
 A página de detalhes (`/service-details/:id`) exibe:
@@ -98,6 +102,7 @@ A página de detalhes (`/service-details/:id`) exibe:
 - Histórico de eventos (mudanças de status)
 - Serviços dos quais este depende e serviços que dependem dele
 - Configuração SSL e validade do domínio
+- Janelas de manutenção e incidentes
 
 ### Dependências
 
@@ -133,6 +138,8 @@ Colunas obrigatórias: `name`, `url`. Demais são opcionais.
 O modal exibe um preview antes de confirmar. Após a importação, erros por linha (se houver) são listados.
 
 **Endpoint**: `POST /api/v1/services/import` — aceita `{ "services": [...] }` e retorna `{ "created": N, "errors": [...] }`.
+
+> **Rate limit:** 10 req/min por IP (requer admin).
 
 ---
 

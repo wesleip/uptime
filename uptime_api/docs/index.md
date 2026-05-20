@@ -41,6 +41,11 @@ poetry run uvicorn uptime_api.app:app --reload
 # API disponível em http://localhost:8000
 ```
 
+> **SECRET_KEY obrigatória:** a aplicação recusa iniciar se `SECRET_KEY` não estiver definida, tiver menos de 32 caracteres ou for um valor padrão conhecido. Gere uma chave segura com:
+> ```bash
+> python -c "import secrets; print(secrets.token_hex(32))"
+> ```
+
 ### 3. Frontend
 
 ```bash

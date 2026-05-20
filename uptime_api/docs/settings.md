@@ -51,6 +51,8 @@ Serviços com configurações individuais ignoram os valores globais. O aviso de
 
 URL que recebe um POST JSON a cada mudança de status. O payload padrão contém `service_id`, `url`, `status`, `previous_status` e `timestamp`.
 
+> **Restrição de segurança:** todas as URLs de webhook (genérico, Slack e Discord) devem usar `https://` e apontar para um host público. URLs que resolvam para IPs privados ou reservados (`127.x`, `10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, AWS metadata etc.) são rejeitadas com `422` na validação.
+
 ### Webhook payload template
 
 Substitui o payload padrão por um JSON customizado com variáveis:
@@ -118,4 +120,24 @@ O campo **Notification email** em Settings armazena o destinatário. Deixá-lo e
 | Clear check history | Remove todos os checks e eventos do banco (irreversível) |
 | Apply global settings to all services | Remove sobrescritas individuais de todos os serviços |
 
-> **Nota sobre variáveis de ambiente sensíveis:** as credenciais SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) são configuradas exclusivamente via `.env` e nunca são expostas pela API ou pela UI.
+> **Variáveis de ambiente sensíveis:** as credenciais SMTP são configuradas exclusivamente via `.env` e nunca são expostas pela API ou pela UI.
+
+---
+
+## Variáveis de ambiente (backend)
+
+Todas as variáveis são lidas de `uptime_api/.env` (copie de `.env.example`).
+
+| Variável | Padrão | Obrigatória | Descrição |
+|----------|--------|:-----------:|-----------|
+| `DATABASE_URL` | `postgresql+asyncpg://uptime:uptime@localhost:5432/uptime` | sim | URL de conexão com o PostgreSQL |
+| `SECRET_KEY` | — | **sim** | Chave de assinatura JWT. Mínimo 32 caracteres. A aplicação recusa iniciar se ausente, muito curta ou igual a um valor padrão conhecido |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | não | TTL do token JWT (8 horas) |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | não | Origens CORS permitidas, separadas por vírgula |
+| `COOKIE_INSECURE` | `false` | não | Defina `true` **apenas em desenvolvimento local** para enviar o cookie via HTTP. Em produção o cookie sempre exige HTTPS |
+| `SEED_ADMIN` | `false` | não | Cria um admin padrão na primeira inicialização |
+| `SMTP_HOST` | — | não | Hostname SMTP. Se vazio, e-mails são silenciosamente ignorados |
+| `SMTP_PORT` | `587` | não | Porta SMTP |
+| `SMTP_USER` | — | não | Usuário SMTP |
+| `SMTP_PASS` | — | não | Senha SMTP |
+| `SMTP_FROM` | valor de `SMTP_USER` | não | Endereço remetente |

@@ -20,13 +20,33 @@ Content-Type: application/json
 {"email": "user@exemplo.com", "password": "senha"}
 ```
 
-Resposta: seta o cookie `access_token` (HTTP-only) e retorna os dados do usuário.
+Resposta: seta o cookie `access_token` (HTTP-only, Secure, SameSite=strict) e retorna os dados do usuário.
+
+> **Rate limit:** 5 req/min por IP.
 
 ### Logout
 
 ```http
 POST /api/v1/auth/logout
 ```
+
+### Setup inicial
+
+```http
+POST /api/v1/auth/setup
+```
+
+Cria o primeiro administrador. Retorna `409` se já existir algum usuário.
+
+> **Rate limit:** 5 req/min por IP.
+
+### Status do setup
+
+```http
+GET /api/v1/auth/setup-status
+```
+
+Retorna `{"required": true}` se nenhum usuário existir ainda.
 
 ### API Key
 
@@ -42,15 +62,61 @@ Authorization: Bearer upk_<chave>
 |--------|----------|------|-----------|
 | GET | `/api/v1/services/` | user | Listar serviços |
 | POST | `/api/v1/services/` | admin | Criar serviço |
-| POST | `/api/v1/services/import` | admin | Importar serviços em massa (JSON) |
+| POST | `/api/v1/services/import` | admin | Importar serviços em massa — `{"services": [...]}` ¹ |
 | GET | `/api/v1/services/{id}` | user | Detalhes do serviço |
 | PUT | `/api/v1/services/{id}` | admin | Editar serviço |
 | DELETE | `/api/v1/services/{id}` | admin | Excluir serviço |
-| GET | `/api/v1/services/{id}/checks` | user | Histórico de checks |
-| GET | `/api/v1/services/{id}/events` | user | Histórico de eventos |
 | POST | `/api/v1/services/{id}/pause` | admin | Pausar serviço |
 | POST | `/api/v1/services/{id}/resume` | admin | Retomar serviço |
 | POST | `/api/v1/services/{id}/clone` | admin | Clonar serviço |
+| GET | `/api/v1/services/{id}/history` | user | Histórico de checks paginado |
+| GET | `/api/v1/services/{id}/events` | user | Histórico de eventos |
+| GET | `/api/v1/services/{id}/metrics` | user | Métricas agregadas |
+| GET | `/api/v1/services/{id}/summary` | user | Resumo de uptime e latência |
+| GET | `/api/v1/services/{id}/reliability` | user | Dados de confiabilidade por período |
+| GET | `/api/v1/services/{id}/latency-percentiles` | user | Percentis de latência (p50/p95/p99) |
+| GET | `/api/v1/services/{id}/config` | user | Ler configuração individual |
+| PUT | `/api/v1/services/{id}/config` | admin | Salvar sobrescrita de configuração |
+| GET | `/api/v1/services/{id}/dependents` | user | Serviços que dependem deste |
+
+¹ Rate limit: 10 req/min por IP.
+
+### Operações em lote (admin)
+
+Todos aceitam `{"ids": [1, 2, 3]}` — máximo 100 IDs por requisição.
+
+| Método | Endpoint | Descrição |
+|--------|----------|-----------|
+| POST | `/api/v1/services/batch/pause` | Pausar vários serviços |
+| POST | `/api/v1/services/batch/resume` | Retomar vários serviços |
+| POST | `/api/v1/services/batch/delete` | Excluir vários serviços |
+| POST | `/api/v1/services/batch/config` | Aplicar configuração a vários serviços |
+
+### Janelas de manutenção
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/services/{id}/maintenance` | user | Listar janelas de manutenção |
+| POST | `/api/v1/services/{id}/maintenance` | admin | Criar janela de manutenção |
+| DELETE | `/api/v1/services/{id}/maintenance/{wid}` | admin | Excluir janela |
+
+### Incidentes
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/services/{id}/incidents` | user | Listar incidentes |
+| POST | `/api/v1/services/{id}/incidents` | admin | Criar incidente manual |
+| POST | `/api/v1/services/{id}/incidents/{iid}/updates` | admin | Adicionar update ao incidente |
+| POST | `/api/v1/services/{id}/incidents/{iid}/resolve` | admin | Resolver incidente |
+
+### Status Pages de serviços
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/services/status-pages` | user | Listar status pages |
+| POST | `/api/v1/services/status-pages` | admin | Criar status page |
+| PUT | `/api/v1/services/status-pages/{pid}` | admin | Editar status page |
+| DELETE | `/api/v1/services/status-pages/{pid}` | admin | Excluir status page |
 
 ---
 
@@ -58,7 +124,7 @@ Authorization: Bearer upk_<chave>
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/alerts/` | user | Listar alertas (filtros: status, service_id) |
+| GET | `/api/v1/alerts/` | user | Listar alertas (filtros: `status`, `service_id`) |
 | GET | `/api/v1/alerts/rules` | user | Listar regras de alerta |
 | POST | `/api/v1/alerts/rules` | admin | Criar regra de alerta |
 | PUT | `/api/v1/alerts/rules/{id}` | admin | Editar regra |
@@ -79,6 +145,17 @@ Authorization: Bearer upk_<chave>
 
 ---
 
+## Grupos
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/groups/` | user | Listar grupos |
+| POST | `/api/v1/groups/` | admin | Criar grupo |
+| PUT | `/api/v1/groups/{id}` | admin | Editar grupo |
+| DELETE | `/api/v1/groups/{id}` | admin | Excluir grupo |
+
+---
+
 ## Configurações
 
 | Método | Endpoint | Auth | Descrição |
@@ -91,15 +168,19 @@ Authorization: Bearer upk_<chave>
 
 ## Analytics
 
+> **Rate limits:** GET `/analytics/` e `/analytics/heatmap` — 60 req/min. `/analytics/export` — 30 req/min por IP.
+
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/analytics/` | user | KPIs, uptime por serviço, latência, incidentes, heatmap base (query param: `?days=N`) |
-| GET | `/api/v1/analytics/heatmap` | user | Dados do heatmap de uptime (query param: `?days=N`) |
-| GET | `/api/v1/analytics/export` | user | Exportar relatório CSV (query param: `?days=N`) |
+| GET | `/api/v1/analytics/` | user | KPIs, uptime por serviço, latência, incidentes (`?days=N`, 1–90) |
+| GET | `/api/v1/analytics/heatmap` | user | Heatmap de uptime por dia/hora (`?days=N`) |
+| GET | `/api/v1/analytics/export` | user | Exportar relatório CSV (`?days=N`) |
 
 ---
 
 ## Usuários (admin)
+
+> **Rate limit:** `POST /users/` — 20 req/min por IP.
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
@@ -107,9 +188,10 @@ Authorization: Bearer upk_<chave>
 | POST | `/api/v1/users/` | admin | Criar usuário |
 | PUT | `/api/v1/users/{id}` | admin | Editar usuário |
 | DELETE | `/api/v1/users/{id}` | admin | Excluir usuário (hard delete) |
-| POST | `/api/v1/users/{id}/deactivate` | admin | Desativar conta (soft delete) |
-| POST | `/api/v1/users/{id}/reactivate` | admin | Reativar conta |
+| POST | `/api/v1/users/{id}/deactivate` | admin | Desativar conta (soft deactivation — bloqueia login sem excluir) |
+| POST | `/api/v1/users/{id}/reactivate` | admin | Reativar conta desativada |
 | PUT | `/api/v1/users/me/password` | user | Trocar própria senha |
+| PUT | `/api/v1/users/{id}/password` | admin | Redefinir senha de outro usuário |
 
 ---
 
@@ -117,8 +199,8 @@ Authorization: Bearer upk_<chave>
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/public/status/{slug}` | none | Dados da Status Page |
-| GET | `/api/v1/public/status/{slug}/feed.xml` | none | Atom feed de eventos de status |
+| GET | `/api/v1/public/status/{slug}` | none | Dados da Status Page (serviços, uptime, incidentes) |
+| GET | `/api/v1/public/status/{slug}/feed.xml` | none | Atom 1.0 feed de eventos de status (Cache-Control: 60 s) |
 
 ---
 
@@ -126,6 +208,16 @@ Authorization: Bearer upk_<chave>
 
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
-| GET | `/api/v1/events/` | user | Log de eventos |
-| GET | `/api/v1/audit/` | admin | Log de auditoria |
-| GET | `/api/v1/audit/export` | user | Exportar log de auditoria em CSV (filtros: action, user_id, since, until) |
+| GET | `/api/v1/events/` | user | Log de eventos de status |
+| GET | `/api/v1/audit/` | admin | Log de auditoria de ações administrativas |
+| GET | `/api/v1/audit/export` | user | Exportar log de auditoria em CSV (filtros: `action`, `user_id`, `since`, `until`) |
+
+---
+
+## Health check
+
+```http
+GET /health_check
+```
+
+Retorna `{"status": "Running"}` sem autenticação. Útil para probes de load balancer.

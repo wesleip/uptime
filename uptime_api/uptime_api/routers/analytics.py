@@ -1,7 +1,10 @@
+import csv
+import io
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,6 +162,87 @@ async def get_analytics(
         "services": services_data,
         "health_distribution": health_distribution,
     }
+
+
+@router.get("/export")
+async def export_analytics(
+    days: int = Query(30, ge=1, le=90),
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+
+    services_result = await db.execute(select(ServiceORM))
+    services = services_result.scalars().all()
+
+    checks_result = await db.execute(select(CheckORM).where(CheckORM.timestamp >= since))
+    checks = checks_result.scalars().all()
+
+    non_paused = [s for s in services if not s.paused]
+    if non_paused:
+        uptimes = []
+        for service in non_paused:
+            svc_checks = [c for c in checks if c.service_id == service.id]
+            if not svc_checks:
+                uptimes.append(100.0)
+            else:
+                total_c = len(svc_checks)
+                down_c = sum(1 for c in svc_checks if c.status == "DOWN")
+                degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
+                uptimes.append(((total_c - down_c - degraded_c) / total_c) * 100)
+        overall_uptime = round(sum(uptimes) / len(uptimes), 2)
+    else:
+        overall_uptime = 100.0
+
+    down_count = sum(1 for s in services if s.status == "DOWN")
+    degraded_count = sum(1 for s in services if s.status == "DEGRADED")
+    paused_count = sum(1 for s in services if s.paused)
+    active_latencies = [s.latency for s in services if s.latency is not None and not s.paused]
+    avg_latency = round(sum(active_latencies) / len(active_latencies), 1) if active_latencies else 0
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # KPI summary block
+    writer.writerow(["# Analytics Report"])
+    writer.writerow([f"# Period: last {days} day(s)"])
+    writer.writerow([f"# Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC"])
+    writer.writerow([])
+    writer.writerow(["# KPIs"])
+    writer.writerow(["overall_uptime_pct", "down", "degraded", "paused", "avg_latency_ms"])
+    writer.writerow([overall_uptime, down_count, degraded_count, paused_count, avg_latency])
+    writer.writerow([])
+
+    # Services table
+    writer.writerow(["# Services"])
+    svc_writer = csv.DictWriter(
+        output,
+        fieldnames=["name", "url", "status", "latency_ms", "uptime_pct"],
+    )
+    svc_writer.writeheader()
+    for s in services:
+        svc_checks = [c for c in checks if c.service_id == s.id]
+        if not svc_checks:
+            uptime_pct = 100.0
+        else:
+            total_c = len(svc_checks)
+            down_c = sum(1 for c in svc_checks if c.status == "DOWN")
+            degraded_c = sum(1 for c in svc_checks if c.status == "DEGRADED")
+            uptime_pct = round(((total_c - down_c - degraded_c) / total_c) * 100, 2)
+        svc_writer.writerow({
+            "name": s.name,
+            "url": s.url,
+            "status": s.status,
+            "latency_ms": s.latency if s.latency is not None else "",
+            "uptime_pct": uptime_pct,
+        })
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=analytics_{days}d_{ts}.csv"},
+    )
 
 
 @router.get("/heatmap")

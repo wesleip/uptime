@@ -3,6 +3,7 @@ import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
   CartesianGrid, PieChart, Pie, Cell, Legend,
 } from "recharts";
+import { IconDownload } from "@tabler/icons-react";
 import api from "../../services/api";
 import { useTheme } from "../../contexts/ThemeContext";
 
@@ -38,6 +39,16 @@ export default function Analytics() {
   const { dark } = useTheme();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [period, setPeriod] = useState<number>(30);
+
+  async function exportCsv() {
+    const res = await api.get(`/api/v1/analytics/export?days=${period}`, { responseType: "blob" });
+    const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = res.headers["content-disposition"]?.match(/filename=(.+)/)?.[1] ?? `analytics_${period}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   useEffect(() => {
     const fetchData = async () => {
@@ -84,20 +95,29 @@ export default function Analytics() {
             Health metrics and incident history across all services
           </p>
         </div>
-        <div className="flex gap-1 bg-neutral-light rounded-lg p-1 self-start sm:self-auto">
-          {PERIODS.map(({ label, days }) => (
-            <button
-              key={label}
-              onClick={() => setPeriod(days)}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-                period === days
-                  ? "bg-surface text-secondary shadow-sm"
-                  : "text-secondary-light hover:text-secondary"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex gap-1 bg-neutral-light rounded-lg p-1">
+            {PERIODS.map(({ label, days }) => (
+              <button
+                key={label}
+                onClick={() => setPeriod(days)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  period === days
+                    ? "bg-surface text-secondary shadow-sm"
+                    : "text-secondary-light hover:text-secondary"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={exportCsv}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-medium bg-surface text-secondary-light hover:text-secondary hover:bg-surface-hover text-xs font-medium transition-colors"
+          >
+            <IconDownload size={13} />
+            Export CSV
+          </button>
         </div>
       </div>
 

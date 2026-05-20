@@ -114,7 +114,7 @@ BLOCO 2 — QUALIDADE DE CÓDIGO / PERFORMANCE
        DFS no grafo de dependências para detectar ciclo.
      - Referência: services.py:458-459
 
-[TODO] Q5  Template de webhook sem sanitização                      [P] MÉDIO
+[DONE] Q5  Template de webhook sem sanitização                      [P] MÉDIO
      - _render_webhook_template() usa str.replace() puro. Sem restrição
        ao que pode ser injetado (ex: template com newlines quebrando
        JSON, valores que escapam o contexto esperado).

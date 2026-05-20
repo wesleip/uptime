@@ -1,3 +1,5 @@
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import delete, select, update as sql_update
@@ -41,10 +43,34 @@ class SettingsPayload(BaseModel):
     @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", mode="before")
     @classmethod
     def _validate_webhook_urls(cls, v):
-        # Empty string means "no webhook configured" — skip validation
         if not v:
             return v
         return validate_webhook_url(v)
+
+    @field_validator("webhook_template", mode="before")
+    @classmethod
+    def _validate_webhook_template(cls, v):
+        if not v or not v.strip():
+            return v
+        # Substitute all known placeholders with safe dummy values and
+        # verify the result parses as valid JSON.
+        _DUMMY = {
+            "service_id": "1",
+            "url": "https://example.com",
+            "status": "DOWN",
+            "previous_status": "UP",
+            "timestamp": "2026-01-01T00:00:00+00:00",
+        }
+        rendered = v
+        for key, dummy in _DUMMY.items():
+            rendered = rendered.replace("{{" + key + "}}", dummy)
+        try:
+            json.loads(rendered)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"webhook_template is not valid JSON after placeholder substitution: {exc}"
+            )
+        return v
 
     @model_validator(mode="after")
     def validate_latency_order(self):

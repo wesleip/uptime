@@ -145,10 +145,18 @@ def _is_in_maintenance(windows, service_id: int, now: datetime) -> bool:
 # NOTIFICATIONS
 # =========================================================
 def _render_webhook_template(template: str, vars: dict) -> dict:
-    """Substitute {{variable}} placeholders in a JSON template string."""
+    """Substitute {{variable}} placeholders in a JSON template string.
+
+    Values are JSON-encoded (special chars escaped) before substitution so
+    that quotes, newlines, or backslashes in service URLs / status strings
+    cannot break the JSON structure of the template.
+    """
     rendered = template
     for key, value in vars.items():
-        rendered = rendered.replace("{{" + key + "}}", str(value))
+        # json.dumps produces '"escaped_value"'; strip outer quotes to get
+        # just the safely-escaped content for inline substitution.
+        safe = json.dumps(str(value))[1:-1]
+        rendered = rendered.replace("{{" + key + "}}", safe)
     try:
         return json.loads(rendered)
     except json.JSONDecodeError:

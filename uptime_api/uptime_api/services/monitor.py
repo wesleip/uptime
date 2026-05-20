@@ -1,11 +1,14 @@
 import asyncio
 import json
+import os
+import smtplib
 import socket
 import ssl
 import time
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from email.mime.text import MIMEText
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -79,6 +82,7 @@ class SettingsSnapshot:
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
+    notify_email: str = ""
 
 
 # =========================================================
@@ -160,6 +164,39 @@ async def _send_webhook(url: str, payload: dict):
         pass
 
 
+def _send_email_sync(to: str, subject: str, body: str) -> None:
+    host = os.getenv("SMTP_HOST", "")
+    port = int(os.getenv("SMTP_PORT", "587"))
+    user = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASS", "")
+    from_addr = os.getenv("SMTP_FROM", user) or user
+
+    if not host or not to:
+        return
+
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to
+
+    with smtplib.SMTP(host, port, timeout=10) as server:
+        server.ehlo()
+        server.starttls()
+        if user and password:
+            server.login(user, password)
+        server.sendmail(from_addr, [to], msg.as_string())
+
+
+async def _send_email(to: str, subject: str, body: str) -> None:
+    if not to:
+        return
+    try:
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, _send_email_sync, to, subject, body)
+    except Exception as exc:
+        print(f"[monitor] Email send error: {exc}")
+
+
 async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
                   prev_status: str, new_status: str):
     if prev_status == new_status:
@@ -215,6 +252,18 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
             }]
         })
 
+    # Email
+    if g.notify_email:
+        subject = f"[Uptime] {snap.url} is now {new_status}"
+        body = (
+            f"Service status changed\n\n"
+            f"URL:      {snap.url}\n"
+            f"Status:   {new_status}\n"
+            f"Previous: {prev_status}\n"
+            f"Time:     {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
+        )
+        await _send_email(g.notify_email, subject, body)
+
 
 async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_left: int):
     emoji = "🔴" if days_left <= 0 else "🟠"
@@ -245,6 +294,18 @@ async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_le
                 "fields": [{"name": "Days left", "value": str(days_left), "inline": True}],
             }]
         })
+
+    # Email
+    if g.notify_email:
+        subject = f"[Uptime] SSL certificate for {snap.url} {status_txt}"
+        body = (
+            f"SSL Certificate Warning\n\n"
+            f"URL:       {snap.url}\n"
+            f"Status:    {status_txt}\n"
+            f"Days left: {days_left}\n"
+            f"Time:      {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
+        )
+        await _send_email(g.notify_email, subject, body)
 
 
 # =========================================================
@@ -572,6 +633,7 @@ async def _tick():
             webhook_template=settings_orm.webhook_template or "",
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
             global_blackout=bool(settings_orm.global_blackout),
+            notify_email=settings_orm.notify_email or "",
         )
 
         snapshots = [

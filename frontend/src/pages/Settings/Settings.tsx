@@ -21,6 +21,7 @@ interface SettingsData {
   webhook_template: string;
   enable_anomaly_detection: boolean;
   global_blackout: boolean;
+  notify_email: string;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -486,6 +487,29 @@ export default function Settings() {
               value={form.discord_webhook_url}
               onChange={(e) => set("discord_webhook_url", e.target.value)}
               placeholder="https://discord.com/api/webhooks/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4">
+          <Field
+            label="Notification email"
+            hint={
+              <span>
+                Receives an email on every status change and SSL expiry alert.
+                Requires <code className="px-1 py-0.5 rounded text-xs bg-neutral-medium font-mono">SMTP_HOST</code>,{" "}
+                <code className="px-1 py-0.5 rounded text-xs bg-neutral-medium font-mono">SMTP_PORT</code>,{" "}
+                <code className="px-1 py-0.5 rounded text-xs bg-neutral-medium font-mono">SMTP_USER</code> and{" "}
+                <code className="px-1 py-0.5 rounded text-xs bg-neutral-medium font-mono">SMTP_PASS</code> env vars.
+              </span>
+            }
+          >
+            <input
+              type="email"
+              value={form.notify_email}
+              onChange={(e) => set("notify_email", e.target.value)}
+              placeholder="ops@example.com"
               className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </Field>

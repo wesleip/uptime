@@ -35,6 +35,7 @@ class SettingsPayload(BaseModel):
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
+    notify_email: str = ""
 
     @model_validator(mode="after")
     def validate_latency_order(self):
@@ -68,6 +69,7 @@ async def get_settings(
         "webhook_template": s.webhook_template or "",
         "enable_anomaly_detection": bool(s.enable_anomaly_detection),
         "global_blackout": bool(s.global_blackout),
+        "notify_email": s.notify_email or "",
     }
 
 
@@ -98,6 +100,7 @@ async def update_settings(
     s.webhook_template = payload.webhook_template or None
     s.enable_anomaly_detection = payload.enable_anomaly_detection
     s.global_blackout = payload.global_blackout
+    s.notify_email = payload.notify_email or None
     await db.commit()
     return {"message": "Settings updated"}
 

@@ -189,6 +189,7 @@ class SettingsORM(Base):
     webhook_template: Mapped[Optional[str]] = mapped_column(Text(), nullable=True)
     enable_anomaly_detection: Mapped[bool] = mapped_column(Boolean, default=False)
     global_blackout: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
 
 class IncidentORM(Base):

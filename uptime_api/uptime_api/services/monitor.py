@@ -16,6 +16,7 @@ import httpx
 from sqlalchemy import delete, select
 
 from uptime_api.database.engine import AsyncSessionLocal
+from uptime_api.utils.ssrf import validate_webhook_url
 from uptime_api.database.models import (
     AlertORM,
     AlertRuleORM,
@@ -156,6 +157,10 @@ def _render_webhook_template(template: str, vars: dict) -> dict:
 
 async def _send_webhook(url: str, payload: dict):
     if not url:
+        return
+    try:
+        validate_webhook_url(url)
+    except ValueError:
         return
     try:
         async with httpx.AsyncClient(timeout=5) as client:

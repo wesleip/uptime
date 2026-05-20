@@ -46,7 +46,7 @@ BLOCO 1 — SEGURANÇA CRÍTICA
          Leitura geral:  300 req/min por usuário
      - Referência: uptime_api/uptime_api/app.py
 
-[TODO] S4  SSRF via webhook URLs                                    [P] ALTO
+[DONE] S4  SSRF via webhook URLs                                    [P] ALTO
      - slack_webhook_url e discord_webhook_url são salvos e disparados
        sem validar se o host aponta para IPs privados.
        Atacante pode configurar http://169.254.169.254 (AWS metadata),

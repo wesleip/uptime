@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Optional, List, Literal
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
+
+from uptime_api.utils.ssrf import validate_webhook_url
 
 MonitorType = Literal["HTTP", "TCP", "ICMP", "WEBSOCKET", "DNS"]
 PriorityLevel = Literal["critical", "high", "medium", "low"]
@@ -22,6 +24,11 @@ class ServiceSchema(BaseModel):
     notes: Optional[str] = None
     sla_target: Optional[float] = None
     priority: PriorityLevel = "medium"
+
+    @field_validator("slack_webhook_url", "discord_webhook_url", mode="before")
+    @classmethod
+    def _validate_webhook_urls(cls, v):
+        return validate_webhook_url(v)
 
 
 class ServicePublicSchema(BaseModel):

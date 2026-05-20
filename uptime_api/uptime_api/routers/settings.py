@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import delete, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from uptime_api.database.models import (
     SettingsORM,
     UserORM,
 )
+from uptime_api.utils.ssrf import validate_webhook_url
 
 router = APIRouter()
 
@@ -36,6 +37,14 @@ class SettingsPayload(BaseModel):
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
     notify_email: str = ""
+
+    @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", mode="before")
+    @classmethod
+    def _validate_webhook_urls(cls, v):
+        # Empty string means "no webhook configured" — skip validation
+        if not v:
+            return v
+        return validate_webhook_url(v)
 
     @model_validator(mode="after")
     def validate_latency_order(self):

@@ -15,6 +15,7 @@ import {
   AuditIcon,
   DocsIcon,
   EscalationIcon,
+  LocationsIcon,
 } from "../icons/SidebarIcons";
 import { useTheme } from "../../contexts/ThemeContext";
 import api from "../../services/api";
@@ -59,6 +60,7 @@ const ALL_MENU_ITEMS: Array<{
   { id: "audit-log",     label: "Audit Log",     icon: <AuditIcon />,       path: "/audit-log",     prefix: "/audit-log",     adminOnly: true },
   { id: "status-pages",  label: "Status Pages",  icon: <StatusPageIcon />,  path: "/status-pages",  prefix: "/status-pages",  adminOnly: true },
   { id: "escalation",    label: "Escalation",    icon: <EscalationIcon />,  path: "/escalation",    prefix: "/escalation",    adminOnly: true },
+  { id: "locations",     label: "Locations",     icon: <LocationsIcon />,   path: "/locations",     prefix: "/locations",     adminOnly: true },
   { id: "settings",      label: "Settings",      icon: <SettingsIcon />,    path: "/settings",      prefix: "/settings",      adminOnly: false },
   { id: "docs",          label: "Docs",          icon: <DocsIcon />,        href: DOCS_URL,                                   adminOnly: false },
 ];

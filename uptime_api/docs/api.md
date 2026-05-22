@@ -287,6 +287,35 @@ Retorna um badge SVG com o status atual do serviço. Útil para embutir em READM
 
 ---
 
+## Locations (admin)
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/locations/` | admin | Listar localizações registradas |
+| POST | `/api/v1/locations/` | admin | Criar localização (retorna token `uloc_...` — exibido uma vez) |
+| DELETE | `/api/v1/locations/{id}` | admin | Remover localização |
+| POST | `/api/v1/locations/check-result` | location token | Worker posta resultado de check |
+
+### Endpoint do worker
+
+```http
+POST /api/v1/locations/check-result
+Authorization: Bearer uloc_<token>
+Content-Type: application/json
+
+{"service_id": 1, "status": "DOWN", "latency": 43.2}
+```
+
+Resposta: `{"ok": true, "location": "eu-west-1", "service_id": 1}`
+
+### Como funciona
+
+1. Crie uma localização no painel e copie o token gerado.
+2. Execute o agente `uptime_agent/agent.py` num host remoto com `WORKER_TOKEN=uloc_...`.
+3. Configure `min_locations_down` no serviço (ex: `2`) para exigir que N localizações concordem antes de disparar alerta.
+
+---
+
 ## Métricas Prometheus
 
 ```http

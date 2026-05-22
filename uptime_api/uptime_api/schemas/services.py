@@ -25,6 +25,7 @@ class ServiceSchema(BaseModel):
     notes: Optional[str] = None
     sla_target: Optional[float] = None
     priority: PriorityLevel = "medium"
+    min_locations_down: int = 1
 
     @field_validator("slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
@@ -67,6 +68,7 @@ class ServicePublicSchema(BaseModel):
     priority: str = "medium"
     heartbeat_token: Optional[str] = None
     last_ping: Optional[datetime] = None
+    min_locations_down: int = 1
 
 
 class ServiceListPublicSchema(BaseModel):

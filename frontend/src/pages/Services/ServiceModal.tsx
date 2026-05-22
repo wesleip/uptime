@@ -29,6 +29,7 @@ interface Service {
   notes?: string | null;
   sla_target?: number | null;
   priority?: string | null;
+  min_locations_down?: number;
 }
 
 interface ServiceOption {
@@ -100,6 +101,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [notes, setNotes] = useState("");
   const [slaTarget, setSlaTarget] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("medium");
+  const [minLocationsDown, setMinLocationsDown] = useState(1);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -130,6 +132,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setNotes(service.notes || "");
       setSlaTarget(service.sla_target != null ? String(service.sla_target) : "");
       setPriority((service.priority as PriorityLevel) || "medium");
+      setMinLocationsDown(service.min_locations_down ?? 1);
     } else {
       setName(""); setUrl(""); setTagsInput("");
       setGroupId(null);
@@ -140,6 +143,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSlackUrl(""); setDiscordUrl(""); setTeamsUrl("");
       setNotes(""); setSlaTarget("");
       setPriority("medium");
+      setMinLocationsDown(1);
     }
     setError("");
   }, [service, isOpen]);
@@ -175,6 +179,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       notes: notes.trim() || null,
       sla_target: slaTarget !== "" ? Math.min(100, Math.max(0, parseFloat(slaTarget))) : null,
       priority,
+      min_locations_down: Math.max(1, minLocationsDown),
     };
     onSave(isEdit && service?.id ? { ...payload, id: service.id } : payload, isEdit);
     onClose();
@@ -394,6 +399,21 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
               onChange={(e) => setSlaTarget(e.target.value)}
               placeholder="99.9"
               className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </div>
+
+          {/* Multi-location */}
+          <div>
+            <label className="text-xs text-secondary-light mb-1 block">
+              Min locations DOWN to alert{" "}
+              <span className="opacity-60">(1 = any single location triggers alert)</span>
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={minLocationsDown}
+              onChange={(e) => setMinLocationsDown(Math.max(1, parseInt(e.target.value) || 1))}
+              className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </div>
 

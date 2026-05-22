@@ -12,7 +12,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from uptime_api.database.init_db import init_db
 from uptime_api.limiter import limiter
-from uptime_api.routers import alerts, analytics, apikeys, audit, auth, escalation, events, groups, metrics, public, services, settings, users
+from uptime_api.routers import alerts, analytics, apikeys, audit, auth, escalation, events, groups, locations, metrics, public, services, settings, users
 from uptime_api.services.monitor import monitor_loop
 
 logger = logging.getLogger(__name__)
@@ -83,6 +83,7 @@ app.include_router(groups.router, prefix="/api/v1/groups", tags=["groups"])
 app.include_router(apikeys.router, prefix="/api/v1/api-keys", tags=["api-keys"])
 app.include_router(escalation.router, prefix="/api/v1/escalation-policies", tags=["escalation"])
 app.include_router(metrics.router, prefix="/api/v1/metrics", tags=["metrics"])
+app.include_router(locations.router, prefix="/api/v1/locations", tags=["locations"])
 
 
 @app.get("/health_check")

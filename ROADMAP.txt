@@ -235,7 +235,7 @@ SPRINT C — OBSERVABILIDADE E INTEGRAÇÕES
      - Zero custo, integra nativamente com Grafana Cloud e qualquer
        stack de observabilidade existente.
 
-[TODO] F11 Relatório semanal/mensal automático por email            [M] ★★★★☆
+[DONE] F11 Relatório semanal/mensal automático por email            [M] ★★★★☆
      - Toda segunda-feira: email com resumo dos últimos 7 dias —
        uptime %, incidentes, serviços com violação de SLA.
        Usando dados já calculados em analytics.

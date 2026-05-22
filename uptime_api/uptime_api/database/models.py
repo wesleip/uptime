@@ -116,6 +116,18 @@ class ServiceORM(Base):
         ForeignKey("services.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Multi-location: how many locations must report DOWN before triggering DOWN
+    min_locations_down: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class CheckLocationORM(Base):
+    __tablename__ = "check_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100))
+    region: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CheckORM(Base):
@@ -128,6 +140,7 @@ class CheckORM(Base):
     status: Mapped[str] = mapped_column(String(50))
     latency: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    location: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     __table_args__ = (
         Index("ix_checks_service_id_timestamp", "service_id", "timestamp"),

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from dateutil.rrule import rrulestr
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from uptime_api.database.engine import AsyncSessionLocal
 from uptime_api.utils.ssrf import validate_webhook_url
@@ -24,6 +24,7 @@ from uptime_api.database.models import (
     AlertORM,
     AlertRuleORM,
     AlertSilenceORM,
+    CheckLocationORM,
     CheckORM,
     EscalationPolicyORM,
     EventORM,
@@ -74,6 +75,7 @@ class ServiceSnapshot:
     dns_expected_ip: Optional[str] = None
     ssl_alert_threshold: int = 30
     last_ping: Optional[datetime] = None
+    min_locations_down: int = 1
 
 
 @dataclass
@@ -978,6 +980,7 @@ async def _tick():
                 dns_expected_ip=s.dns_expected_ip,
                 ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
                 last_ping=s.last_ping,
+                min_locations_down=s.min_locations_down if s.min_locations_down is not None else 1,
             )
             for s in orm_services
         ]
@@ -1067,6 +1070,37 @@ async def _tick():
                     and service.latency > 3 * latency_medians[snap.id]
                 ):
                     new_status = "DEGRADED"
+
+                # Multi-location aggregation: DOWN only if N-of-M locations agree
+                if snap.min_locations_down > 1:
+                    window_start = now_utc - timedelta(
+                        seconds=max(snap.check_interval * 3, 60)
+                    )
+                    loc_rows = (await session.execute(
+                        select(CheckORM.location, CheckORM.status, CheckORM.timestamp)
+                        .where(
+                            CheckORM.service_id == snap.id,
+                            CheckORM.location.isnot(None),
+                            CheckORM.timestamp >= window_start,
+                        )
+                        .order_by(CheckORM.location, CheckORM.timestamp.desc())
+                    )).all()
+                    # Latest result per location
+                    seen: set = set()
+                    loc_statuses: list[str] = []
+                    for row in loc_rows:
+                        if row.location not in seen:
+                            seen.add(row.location)
+                            loc_statuses.append(row.status)
+                    all_statuses = [new_status] + loc_statuses
+                    down_count = sum(1 for s in all_statuses if s == "DOWN")
+                    degraded_count = sum(1 for s in all_statuses if s == "DEGRADED")
+                    if down_count >= snap.min_locations_down:
+                        new_status = "DOWN"
+                    elif degraded_count > 0:
+                        new_status = "DEGRADED"
+                    else:
+                        new_status = "UP"
 
                 service.status = new_status
 

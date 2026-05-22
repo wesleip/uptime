@@ -94,6 +94,7 @@ def _to_public(
         priority=s.priority or "medium",
         heartbeat_token=s.heartbeat_token,
         last_ping=s.last_ping,
+        min_locations_down=s.min_locations_down if s.min_locations_down is not None else 1,
     )
 
 
@@ -142,6 +143,7 @@ async def create_service(
         notes=service.notes,
         sla_target=service.sla_target,
         priority=service.priority,
+        min_locations_down=max(1, service.min_locations_down),
         created_by=current_user.id,
         heartbeat_token=secrets.token_urlsafe(32) if service.monitor_type == "HEARTBEAT" else None,
     )
@@ -198,6 +200,7 @@ async def import_services(
                 notes=svc.notes,
                 sla_target=svc.sla_target,
                 priority=svc.priority,
+                min_locations_down=max(1, svc.min_locations_down),
                 created_by=current_user.id,
             )
             db.add(new_service)
@@ -483,7 +486,8 @@ async def update_service(
 
     _tracked = ["name", "url", "tags", "group_id", "depends_on", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
-                "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", "notes", "sla_target", "priority"]
+                "slack_webhook_url", "discord_webhook_url", "teams_webhook_url",
+                "notes", "sla_target", "priority", "min_locations_down"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
     s.name = service_data.name
@@ -502,6 +506,7 @@ async def update_service(
     s.notes = service_data.notes
     s.sla_target = service_data.sla_target
     s.priority = service_data.priority
+    s.min_locations_down = max(1, service_data.min_locations_down)
     # Auto-generate token when switching to HEARTBEAT type
     if service_data.monitor_type == "HEARTBEAT" and not s.heartbeat_token:
         s.heartbeat_token = secrets.token_urlsafe(32)
@@ -683,6 +688,7 @@ async def clone_service(
         notes=s.notes,
         sla_target=s.sla_target,
         priority=s.priority,
+        min_locations_down=s.min_locations_down if s.min_locations_down is not None else 1,
         created_by=current_user.id,
     )
     db.add(clone)

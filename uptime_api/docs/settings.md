@@ -37,7 +37,7 @@ Parâmetros globais de verificação aplicados a todos os serviços que não pos
 | UP threshold | 200 ms | Latência máxima para status UP |
 | DEGRADED threshold | 800 ms | Latência máxima para status DEGRADED (acima → DOWN) |
 | Anomaly detection | false | Marca DEGRADED se latência > 3× mediana dos últimos 100 checks |
-| Blackout mode | false | Suspende a criação de alertas e o envio de todas as notificações (webhooks, Slack, Discord, e-mail). As verificações continuam rodando e o status dos serviços continua sendo atualizado normalmente. Quando ativo, um banner vermelho de aviso é exibido no topo da UI |
+| Blackout mode | false | Suspende a criação de alertas e o envio de todas as notificações. As verificações continuam e o status dos serviços continua sendo atualizado. Quando ativo, um banner de aviso é exibido no topo da UI |
 
 ### Sobrescritas por serviço
 
@@ -49,9 +49,9 @@ Serviços com configurações individuais ignoram os valores globais. O aviso de
 
 ### Webhook URL
 
-URL que recebe um POST JSON a cada mudança de status. O payload padrão contém `service_id`, `url`, `status`, `previous_status` e `timestamp`.
+URL que recebe um POST JSON a cada mudança de status. Payload padrão: `service_id`, `url`, `status`, `previous_status`, `timestamp`.
 
-> **Restrição de segurança:** todas as URLs de webhook (genérico, Slack e Discord) devem usar `https://` e apontar para um host público. URLs que resolvam para IPs privados ou reservados (`127.x`, `10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, AWS metadata etc.) são rejeitadas com `422` na validação.
+> **Restrição de segurança:** todas as URLs de webhook devem usar `https://` e apontar para um host público. IPs privados, loopback e metadata AWS são rejeitados com `422`.
 
 ### Webhook payload template
 
@@ -65,43 +65,46 @@ Substitui o payload padrão por um JSON customizado com variáveis:
 | `{{previous_status}}` | Status anterior |
 | `{{timestamp}}` | Timestamp ISO 8601 em UTC |
 
-Exemplo de template para PagerDuty:
-```json
-{
-  "routing_key": "sua-chave-pagerduty",
-  "event_action": "trigger",
-  "payload": {
-    "summary": "{{url}} is {{status}}",
-    "source": "uptime-monitor",
-    "severity": "critical",
-    "custom_details": {
-      "service_id": "{{service_id}}",
-      "previous_status": "{{previous_status}}",
-      "timestamp": "{{timestamp}}"
-    }
-  }
-}
-```
+### Slack / Discord / Microsoft Teams
 
-### Slack / Discord
+URLs de Incoming Webhook globais. Podem ser sobrescritos por serviço na aba **Advanced** do formulário de serviço.
 
-URLs de Incoming Webhook globais. Podem ser sobrescritos por serviço na aba Advanced do formulário de serviço.
+- **Slack** — `https://hooks.slack.com/services/...`
+- **Discord** — `https://discord.com/api/webhooks/...`
+- **Teams** — URL do Incoming Webhook do canal (Connectors → Incoming Webhook)
+
+### PagerDuty
+
+Configure a **Integration Key** (routing key) da Events API v2. O sistema cria um incidente PagerDuty ao detectar DOWN/DEGRADED e o resolve automaticamente quando o serviço se recupera.
+
+`dedup_key` usado: `uptime-service-{service_id}` — garante correlação entre trigger e resolve.
+
+### OpsGenie
+
+Configure a **API Key** da OpsGenie. O sistema cria um alerta ao detectar DOWN (P1) / DEGRADED (P3) e o fecha automaticamente na recuperação.
+
+`alias` usado: `uptime-service-{service_id}`.
+
+### Telegram
+
+| Campo | Descrição |
+|-------|-----------|
+| Bot token | Token obtido via `@BotFather` |
+| Chat ID | ID do chat ou canal (ex.: `-100123456789`) |
 
 ### Email
 
-Um único endereço de e-mail que recebe mensagens em texto simples a cada mudança de status e a cada alerta de expiração de SSL.
+Um único endereço que recebe notificações em texto simples a cada mudança de status e alerta de expiração SSL.
 
-Para habilitar o envio de e-mails, defina as seguintes variáveis de ambiente no arquivo `.env`:
+Para habilitar o envio de e-mails, defina as variáveis de ambiente no `.env`:
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
-| `SMTP_HOST` | — | Hostname do servidor SMTP. Se não definido, o envio é silenciosamente ignorado |
-| `SMTP_PORT` | `587` | Porta do servidor SMTP |
-| `SMTP_USER` | — | Usuário de autenticação SMTP |
-| `SMTP_PASS` | — | Senha de autenticação SMTP |
-| `SMTP_FROM` | valor de `SMTP_USER` | Endereço remetente (From). Se omitido, usa `SMTP_USER` |
-
-O campo **Notification email** em Settings armazena o destinatário. Deixá-lo em branco desativa o envio mesmo que as variáveis SMTP estejam configuradas.
+| `SMTP_HOST` | — | Hostname SMTP. Se vazio, e-mails são silenciosamente ignorados |
+| `SMTP_PORT` | `587` | Porta SMTP |
+| `SMTP_USER` | — | Usuário de autenticação |
+| `SMTP_PASS` | — | Senha de autenticação |
+| `SMTP_FROM` | `SMTP_USER` | Endereço remetente |
 
 ### Toggles de notificação
 
@@ -120,8 +123,6 @@ O campo **Notification email** em Settings armazena o destinatário. Deixá-lo e
 | Clear check history | Remove todos os checks e eventos do banco (irreversível) |
 | Apply global settings to all services | Remove sobrescritas individuais de todos os serviços |
 
-> **Variáveis de ambiente sensíveis:** as credenciais SMTP são configuradas exclusivamente via `.env` e nunca são expostas pela API ou pela UI.
-
 ---
 
 ## Variáveis de ambiente (backend)
@@ -130,14 +131,14 @@ Todas as variáveis são lidas de `uptime_api/.env` (copie de `.env.example`).
 
 | Variável | Padrão | Obrigatória | Descrição |
 |----------|--------|:-----------:|-----------|
-| `DATABASE_URL` | `postgresql+asyncpg://uptime:uptime@localhost:5432/uptime` | sim | URL de conexão com o PostgreSQL |
-| `SECRET_KEY` | — | **sim** | Chave de assinatura JWT. Mínimo 32 caracteres. A aplicação recusa iniciar se ausente, muito curta ou igual a um valor padrão conhecido |
+| `DATABASE_URL` | `postgresql+asyncpg://uptime:uptime@localhost:5432/uptime` | sim | URL PostgreSQL |
+| `SECRET_KEY` | — | **sim** | Chave JWT. Mínimo 32 caracteres. A aplicação recusa iniciar se ausente, muito curta ou igual a um valor padrão conhecido |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | não | TTL do token JWT (8 horas) |
-| `ALLOWED_ORIGINS` | `http://localhost:5173` | não | Origens CORS permitidas, separadas por vírgula |
-| `COOKIE_INSECURE` | `false` | não | Defina `true` **apenas em desenvolvimento local** para enviar o cookie via HTTP. Em produção o cookie sempre exige HTTPS |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | não | Origens CORS, separadas por vírgula |
+| `COOKIE_INSECURE` | `false` | não | Defina `true` **apenas em dev local** para enviar cookie via HTTP |
 | `SEED_ADMIN` | `false` | não | Cria um admin padrão na primeira inicialização |
-| `SMTP_HOST` | — | não | Hostname SMTP. Se vazio, e-mails são silenciosamente ignorados |
+| `SMTP_HOST` | — | não | Hostname SMTP |
 | `SMTP_PORT` | `587` | não | Porta SMTP |
 | `SMTP_USER` | — | não | Usuário SMTP |
 | `SMTP_PASS` | — | não | Senha SMTP |
-| `SMTP_FROM` | valor de `SMTP_USER` | não | Endereço remetente |
+| `SMTP_FROM` | `SMTP_USER` | não | Endereço remetente |

@@ -131,6 +131,7 @@ Campos aceitos em criação/edição: `slug`, `title`, `description`, `service_i
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
 | GET | `/api/v1/alerts/` | user | Listar alertas (filtros: `status`, `service_id`) |
+| POST | `/api/v1/alerts/{id}/acknowledge` | user | Reconhecer (ACK) um alerta ativo |
 | GET | `/api/v1/alerts/rules` | user | Listar regras de alerta |
 | POST | `/api/v1/alerts/rules` | admin | Criar regra de alerta |
 | PUT | `/api/v1/alerts/rules/{id}` | admin | Editar regra |
@@ -138,6 +139,35 @@ Campos aceitos em criação/edição: `slug`, `title`, `description`, `service_i
 | GET | `/api/v1/alerts/silences` | user | Listar silences |
 | POST | `/api/v1/alerts/silences` | admin | Criar silence |
 | DELETE | `/api/v1/alerts/silences/{id}` | admin | Excluir silence |
+
+---
+
+## Escalation Policies (admin)
+
+| Método | Endpoint | Auth | Descrição |
+|--------|----------|------|-----------|
+| GET | `/api/v1/escalation-policies/` | admin | Listar políticas de escalonamento |
+| POST | `/api/v1/escalation-policies/` | admin | Criar política |
+| GET | `/api/v1/escalation-policies/{id}` | admin | Detalhes da política |
+| PUT | `/api/v1/escalation-policies/{id}` | admin | Editar política |
+| DELETE | `/api/v1/escalation-policies/{id}` | admin | Excluir política |
+
+**Payload de criação/edição:**
+
+```json
+{
+  "name": "Critical On-Call",
+  "service_id": null,
+  "enabled": true,
+  "steps": [
+    { "step_order": 1, "delay_minutes": 5,  "channel": "slack",  "target": "" },
+    { "step_order": 2, "delay_minutes": 15, "channel": "email",  "target": "ops@example.com" },
+    { "step_order": 3, "delay_minutes": 30, "channel": "webhook","target": "https://example.com/oncall" }
+  ]
+}
+```
+
+Canais aceitos: `slack`, `discord`, `teams`, `telegram`, `email`, `webhook`. `target` vazio usa a configuração global do canal.
 
 ---
 

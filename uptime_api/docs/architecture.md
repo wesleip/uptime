@@ -18,7 +18,7 @@ uptime/
     │   ├── auth/           # JWT, dependências de autenticação
     │   ├── database/       # Engine SQLAlchemy, modelos ORM
     │   ├── limiter.py      # Instância SlowAPI compartilhada
-    │   ├── migrations/     # Alembic (versionamento de schema, 0001–0027)
+    │   ├── migrations/     # Alembic (versionamento de schema, 0001–0031)
     │   ├── routers/        # Um arquivo por domínio de recurso
     │   ├── schemas/        # Pydantic schemas de request/response
     │   ├── services/
@@ -40,7 +40,7 @@ O arquivo `services/monitor.py` contém a função `monitor_loop()`, lançada co
 ```
 monitor_loop()
   ├─ _tick()  ← chamado a cada segundo
-  │    ├─ Carrega configurações e snapshots de serviços do banco
+  │    ├─ Carrega configurações, snapshots de serviços e políticas de escalonamento do banco
   │    ├─ _check_heartbeat_timeouts() — verifica timeout de serviços HEARTBEAT
   │    ├─ Filtra serviços não-HEARTBEAT que estão no prazo de verificação
   │    ├─ Dispara checks em paralelo (asyncio.gather):
@@ -51,6 +51,15 @@ monitor_loop()
   │    ├─ Aplica detecção de anomalia (se habilitada)
   │    ├─ Persiste CheckORM e EventORM no banco
   │    └─ Dispara _notify() + _notify_subscribers() se houve mudança de status
+  │         └─ _notify() envia: Webhook, Slack, Discord, Teams, Telegram,
+  │                             PagerDuty, OpsGenie, Email
+  │              (PagerDuty e OpsGenie também enviam resolve na recuperação)
+  │
+  ├─ _run_escalation_check()  ← chamado a cada tick
+  │    └─ Busca alertas ACTIVE com next_escalation_at ≤ agora
+  │         ├─ Carrega política e steps associados
+  │         ├─ Dispara _fire_escalation_step() para o step atual
+  │         └─ Avança para o próximo step ou encerra o escalonamento
   │
   ├─ _advance_recurring_windows()  ← a cada 5 minutos
   │    └─ Gera próxima ocorrência de janelas de manutenção recorrentes
@@ -142,7 +151,7 @@ URLs de webhook são validadas em `utils/ssrf.py` no schema Pydantic (request ti
 
 ## Banco de dados
 
-Schema gerenciado com **Alembic** (migrations `0001`–`0027`). Principais tabelas:
+Schema gerenciado com **Alembic** (migrations `0001`–`0031`). Principais tabelas:
 
 | Tabela | Conteúdo |
 |--------|----------|
@@ -155,8 +164,9 @@ Schema gerenciado com **Alembic** (migrations `0001`–`0027`). Principais tabel
 | `incidents` | Incidentes com updates de status (máx. 100 updates por incidente) |
 | `alert_rules` | Regras de alerta por serviço |
 | `alert_silences` | Períodos de silêncio de alertas |
-| `alerts` | Alertas ativos e resolvidos |
-| `settings` | Configuração global (singleton, id=1) |
+| `alerts` | Alertas ativos e resolvidos (campos `escalation_policy_id`, `escalation_step`, `next_escalation_at`) |
+| `escalation_policies` | Políticas de escalonamento com steps como JSON |
+| `settings` | Configuração global (singleton, id=1) — inclui Slack, Discord, Teams, Telegram, PagerDuty, OpsGenie, Email |
 | `maintenance_windows` | Janelas de manutenção (`recurrence_rule` para recorrência iCal) |
 | `status_pages` | Páginas de status (`custom_domain`, `password_hash`) |
 | `status_page_subscribers` | Assinantes de e-mail por status page |

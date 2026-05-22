@@ -1,191 +1,176 @@
 # Uptime Monitor
 
-Full-stack uptime monitoring application. The backend continuously polls HTTP services and stores results in memory; the frontend displays service health dashboards with real-time updates.
+Full-stack uptime monitoring application. The backend continuously polls HTTP/TCP/DNS/ICMP/WebSocket services and stores results in PostgreSQL; the frontend displays real-time dashboards, alert management, and public status pages.
 
 ## Stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Recharts, Tabler Icons |
-| Backend | FastAPI (Python), httpx, asyncio, Poetry |
-| Storage | In-memory (resets on restart — PostgreSQL migration pending) |
+| Backend | FastAPI (Python), SQLAlchemy Async, asyncpg, httpx, Poetry |
+| Database | PostgreSQL 16 (schema managed with Alembic) |
+| Auth | JWT (HS256) in HTTP-only cookie + API Key support |
 | Routing | React Router v7 |
 
 ---
 
 ## Quick Start
 
-### Backend
+### Full stack (Docker)
 
 ```bash
-cd uptime_api
-poetry install
-poetry run uvicorn uptime_api.app:app --reload --port 8000
+docker compose up --build
+# App at http://localhost:80
 ```
 
-API available at `http://localhost:8000`. Docs at `http://localhost:8000/docs`.
-
-### Frontend
+### Development
 
 ```bash
+# 1. Database
+docker compose -f docker-compose.dev.yml up -d
+
+# 2. Backend
+cd uptime_api
+cp .env.example .env          # edit as needed
+poetry install
+poetry run alembic upgrade head
+poetry run uvicorn uptime_api.app:app --reload
+# API at http://localhost:8000  •  Swagger at http://localhost:8000/docs
+
+# 3. Frontend
 cd frontend
 npm install
 npm run dev
+# UI at http://localhost:5173
 ```
 
-App available at `http://localhost:5173`.
+First access: if no users exist, go to `/setup` to create the first admin.
 
 ---
 
-## Implemented Features
+## Features
 
-### Core Monitoring
+### Monitoring
 
-- **Service CRUD** — create, edit, delete HTTP services via REST API
-- **Monitor loop** — async background task polls all services; 1-second tick with per-service interval scheduling
-- **Status model** — `UP` (< 200 ms), `DEGRADED` (200–800 ms), `DOWN` (> 800 ms or error), `PAUSED`, `MAINTENANCE`
-- **Retry logic** — up to 3 retries before marking a service DOWN
-- **5-second HTTP timeout** per check request
+- **Monitor types** — HTTP/HTTPS, TCP, ICMP Ping, DNS, WebSocket, Heartbeat (cron/job monitoring)
+- **Status model** — `UP` / `DEGRADED` / `DOWN` / `MAINTENANCE` / `PAUSED`
+- **Per-service config** — method, expected status codes, keyword check, custom headers, body, interval, timeout, retries
+- **Retry logic** — configurable consecutive failures before DOWN
+- **SSL certificate monitoring** — expiry tracking with configurable alert threshold
+- **Domain expiry monitoring** — WHOIS-based domain expiry check
+- **Anomaly detection** — flags DEGRADED when latency > 3× median of last 100 checks
+- **Heartbeat monitoring** — unique token URL per service; job must ping within configured interval or service goes DOWN
 
-### Tags
+### Alerting
 
-- Services can have multiple tags (stored as a list)
-- Tag filter bar in the Services list page — dynamically appears when services have tags
-- Tags shown as chips on `ServiceCard` (up to 3, with overflow count)
+- **Alert rules** — per-service or global; configurable consecutive failure threshold
+- **Alert silences** — suppress notifications for planned maintenance periods
+- **Alert acknowledgement** — mark active alerts as acknowledged with username tracking
+
+### Notifications
+
+All channels are configured in **Settings → Notifications**. Slack, Discord, and Microsoft Teams can additionally be overridden per-service.
+
+| Channel | Protocol |
+|---------|----------|
+| Generic Webhook | POST JSON (customisable template) |
+| Slack | Incoming Webhook |
+| Discord | Incoming Webhook (embed) |
+| Microsoft Teams | Incoming Webhook (MessageCard) |
+| Telegram | Bot API (`sendMessage`) |
+| PagerDuty | Events API v2 (trigger + auto-resolve) |
+| OpsGenie | Alert API (create + auto-close) |
+| Email | SMTP |
+
+### Escalation Policies (on-call)
+
+Define multi-step escalation policies that automatically re-notify via additional channels when an alert goes unacknowledged. Each step specifies a channel, target, and delay in minutes. Policies can be scoped to a specific service or applied globally.
+
+### Status Pages
+
+- Public status pages with custom slug, logo, and colour
+- Password-protected pages for internal audiences
+- Custom domain support (nginx `Host`-header routing)
+- Email subscriber notifications on incidents
+- Atom 1.0 feed
+- Service badge SVG (`/api/v1/public/badge/{id}`)
 
 ### Maintenance Windows
 
-- Per-service scheduled maintenance windows (start datetime, end datetime, optional reason)
-- Monitor skips HTTP check and sets status to `MAINTENANCE` during active windows
-- Managed via `ServiceDetails` page: list current windows, create new (datetime pickers + reason field), delete
+- One-off or recurring (iCal RRULE) windows per service
+- Status overridden to `MAINTENANCE` during window; monitoring paused
 
-### SSL Certificate Info
+### Analytics
 
-- SSL expiry date stored per service (`ssl_expires_at` field)
-- Checked at most once per hour (throttled via `ssl_last_checked` timestamp)
-- `ServiceCard` shows SSL warning badge: yellow when ≤ 30 days, red when ≤ 7 days
-- `ServiceDetails` shows full expiry date with color-coded status
+- Uptime %, mean latency, incident count per service
+- Latency percentiles (p50 / p95 / p99)
+- Uptime heatmap by day/hour
+- SLA target tracking per service
+- CSV export
 
-### Uptime Periods
+### Operations
 
-- `/api/v1/services/{id}/summary?period=24h|7d|30d|all` endpoint
-- Summary card in `ServiceDetails` has tab switcher (24h / 7d / 30d / all)
-- Displays uptime %, total checks, downtime events for selected period
-
-### Advanced HTTP Configuration
-
-Per-service overrides (fall back to global settings when `null`):
-
-| Field | Description |
-|---|---|
-| `method` | HTTP method (GET, POST, HEAD, etc.) |
-| `expected_status_codes` | List of acceptable status codes (default: 2xx) |
-| `keyword_check` | String that must appear in response body |
-| `request_headers` | Custom headers as JSON object |
-| `request_body` | Request body string |
-| `check_interval` | Poll frequency in seconds |
-| `timeout` | Per-request timeout in seconds |
-
-All configured via the `ServiceDetails` page check configuration section.
-
-### Authentication
-
-- `POST /api/v1/auth/login` — matches by email, returns `{id, username, email, area}`
-- Frontend `Login` page calls this endpoint and saves user to `localStorage`
-- Logged-in user name and area displayed above logout button in the Sidebar
-- Session persists across page refreshes via `localStorage.getItem("currentUser")`
-
-> **Note:** Password is not currently stored or validated. See Pending Work below.
-
-### Dark Mode
-
-- Toggle button (sun/moon) in the page Header
-- `.dark` class on `<html>` overrides all Tailwind CSS custom property tokens — no `dark:` variants needed
-- Persisted to `localStorage`; defaults to `prefers-color-scheme` on first visit
-- Anti-flash inline script in `index.html` applies `.dark` synchronously before React hydrates
-- Recharts charts themed dynamically via `useTheme()` (tooltip background, axis tick color, grid stroke)
-
-### UI / UX Polish
-
-- Consistent `rounded-lg` radius everywhere
-- Status pills use opacity approach (`bg-success/15 text-success`) — works in both light and dark without overrides
-- `ServiceCard` hover overlay ("View details →") with blur + fade transition
-- Analytics page: responsive KPI grid, donut PieChart with legend, latency history chart, service table
-- Dashboard MetricCards: label + value layout, icon top-right, surface card style
-- All table headers: `uppercase tracking-wide text-xs font-medium`
-- Delete confirmation dialog in Users list
-- Input placeholder color uses `placeholder:text-secondary-light` — readable in dark mode
+- Service groups with colour coding
+- Dependency graph (depends_on) with cycle detection
+- Bulk operations (pause / resume / delete / config)
+- Import services from JSON
+- Clone service
+- Audit log of all admin actions
+- API Keys for CI/CD integration
+- Kiosk mode (read-only dashboard for wall displays)
 
 ---
 
-## API Endpoints
+## Environment Variables
+
+All variables are read from `uptime_api/.env` (copy from `.env.example`).
+
+| Variable | Default | Required | Description |
+|----------|---------|:--------:|-------------|
+| `DATABASE_URL` | `postgresql+asyncpg://uptime:uptime@localhost:5432/uptime` | yes | PostgreSQL connection string |
+| `SECRET_KEY` | — | **yes** | JWT signing key — minimum 32 characters. App refuses to start if absent, too short, or a known default |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | no | JWT TTL (8 hours) |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | no | CORS origins, comma-separated |
+| `COOKIE_INSECURE` | `false` | no | Set `true` in local dev only to allow HTTP cookies |
+| `SEED_ADMIN` | `false` | no | Seeds a default admin on first start |
+| `SMTP_HOST` | — | no | SMTP hostname. Empty = email silently skipped |
+| `SMTP_PORT` | `587` | no | SMTP port |
+| `SMTP_USER` | — | no | SMTP username |
+| `SMTP_PASS` | — | no | SMTP password |
+| `SMTP_FROM` | `SMTP_USER` | no | From address |
+
+---
+
+## API
+
+Interactive docs: `http://localhost:8000/docs`
+
+Key endpoint groups:
 
 ```
-POST   /api/v1/auth/login
-GET    /api/v1/users/
-POST   /api/v1/users/
-PUT    /api/v1/users/{id}
-DELETE /api/v1/users/{id}
-
-GET    /api/v1/services/
-POST   /api/v1/services/
-GET    /api/v1/services/{id}
-PUT    /api/v1/services/{id}
-DELETE /api/v1/services/{id}
-GET    /api/v1/services/{id}/checks
-GET    /api/v1/services/{id}/events
-GET    /api/v1/services/{id}/summary?period=24h|7d|30d|all
-GET    /api/v1/services/{id}/ssl
-POST   /api/v1/services/{id}/maintenance
-DELETE /api/v1/services/{id}/maintenance/{window_id}
-PUT    /api/v1/services/{id}/pause
-PUT    /api/v1/services/{id}/resume
-GET    /api/v1/services/settings
-PUT    /api/v1/services/settings
+/api/v1/auth/            login, logout, setup
+/api/v1/services/        CRUD, checks, events, incidents, maintenance
+/api/v1/alerts/          alerts, rules, silences
+/api/v1/escalation-policies/  on-call escalation policies (admin)
+/api/v1/settings/        global monitoring and notification config (admin)
+/api/v1/analytics/       KPIs, heatmap, export
+/api/v1/status-pages/    public status page management
+/api/v1/public/          unauthenticated status page data, heartbeat, badge
+/api/v1/users/           user management (admin)
+/api/v1/groups/          service groups
+/api/v1/api-keys/        API key management
+/api/v1/audit/           audit log (admin)
+/health_check            liveness probe
 ```
 
 ---
 
-## Architecture Notes
+## Security
 
-- **In-memory database** (`uptime_api/database.py`): `Database` class holds collections for services, users, checks, events, and maintenance windows. All data resets on restart.
-- **Settings inheritance**: per-service config fields default to `None`; `_eff(service_val, global_val)` resolves to the global setting when the service field is `None`.
-- **Monitor loop** (`uptime_api/services/monitor.py`): 1-second async tick; `_due_for_check()` gates each service by its configured interval; SSL checks run in a thread executor to avoid blocking the event loop.
-- **Timezone**: check timestamps stored in Brazil UTC-3 (`America/Sao_Paulo`). Migration to UTC pending.
-- **CORS**: configured for `http://localhost:5173` only.
-- **Frontend API layer**: single Axios instance at `frontend/src/services/api.ts` pointing to `http://localhost:8000`.
-
----
-
-## Pending Work (Implementation Order)
-
-These were validated as the next steps — implement in this order to avoid rework:
-
-### 1. PostgreSQL + Alembic
-
-Replace the in-memory `Database` class with SQLAlchemy models and a real Postgres database. Add Alembic for schema migrations. All data currently resets on every backend restart.
-
-### 2. JWT + bcrypt Authentication
-
-- Store hashed passwords with bcrypt on user creation
-- Issue signed JWT tokens on login
-- Add `Authorization: Bearer <token>` middleware to protect all `/api/v1/` routes
-- Add token refresh endpoint
-
-### 3. Environment Variables
-
-- Add `.env` file for `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `CORS_ORIGINS`
-- Use Pydantic `BaseSettings` in `uptime_api/config.py` to load and validate env vars
-- Remove all hardcoded values from `app.py` and `monitor.py`
-
-### 4. UTC Timezone
-
-- Change all `datetime.now()` calls to `datetime.utcnow()` or `datetime.now(timezone.utc)`
-- Store timestamps in UTC; convert to local time only in the frontend display layer
-- Remove the hardcoded `America/Sao_Paulo` timezone from check records
-
-### 5. Frontend Error Handling
-
-- Replace silent `console.error` calls with user-visible toast notifications
-- Add proper loading and error states to all data-fetching pages
-- Handle 401 responses globally in the Axios instance (redirect to login, clear localStorage)
+- JWT in HTTP-only Secure SameSite=strict cookie
+- `SECRET_KEY` validated at startup (min 32 chars, no known defaults)
+- SSRF protection on all webhook URLs (HTTPS required, private IP ranges blocked)
+- Rate limiting on sensitive endpoints (SlowAPI)
+- Admin-only routes enforced via `require_admin` dependency
+- Batch endpoints require admin (not just authenticated user)
+- Audit log for all mutating admin actions

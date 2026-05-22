@@ -6,7 +6,7 @@ Sistema de monitoramento de disponibilidade de serviços HTTP, TCP, DNS, Ping e 
 
 ## Visão geral
 
-O Uptime Monitor é uma aplicação full-stack composta por:
+O Uptime Monitor é uma aplicação full-stack de monitoramento de disponibilidade com alertas multicanal, políticas de escalonamento on-call e páginas de status públicas. Composta por:
 
 | Camada | Tecnologia | Função |
 |--------|------------|--------|
@@ -77,7 +77,7 @@ Após login, você será direcionado ao **Dashboard**, que exibe o status de tod
 
 - **[Arquitetura](architecture.md)** — estrutura do código, modelos de dados e fluxo de monitoramento
 - **[Serviços](services.md)** — como cadastrar e configurar serviços monitorados
-- **[Alertas e Notificações](alerts.md)** — regras de alerta, silenciamento e canais de notificação
+- **[Alertas e Notificações](alerts.md)** — regras de alerta, silenciamento, canais de notificação e políticas de escalonamento
 - **[API Keys](api-keys.md)** — autenticação para automação e CI/CD
 - **[Configurações](settings.md)** — parâmetros globais de monitoramento e notificação
 - **[Analytics](analytics.md)** — métricas de uptime, latência e SLA

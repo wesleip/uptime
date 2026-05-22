@@ -250,7 +250,7 @@ SPRINT C — OBSERVABILIDADE E INTEGRAÇÕES
      - Elimina falsos positivos de problemas de rede locais.
        Diferencial do Pingdom e UptimeRobot.
 
-[TODO] F13 Flap detection (anti-bounce)                             [P] ★★★☆☆
+[DONE] F13 Flap detection (anti-bounce)                             [P] ★★★☆☆
      - Evitar spam de alertas quando serviço oscila UP/DOWN
        rapidamente. Só notificar se o serviço permanecer DOWN por
        pelo menos N checks consecutivos (já existe max_retries,

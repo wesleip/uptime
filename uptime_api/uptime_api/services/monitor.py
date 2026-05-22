@@ -908,6 +908,7 @@ async def _tick():
             {
                 "service_id": r.service_id,
                 "min_consecutive_failures": r.min_consecutive_failures,
+                "min_recovery_checks": r.min_recovery_checks,
                 "notify_down": r.notify_down,
                 "notify_degraded": r.notify_degraded,
                 "notify_recovery": r.notify_recovery,
@@ -1053,6 +1054,7 @@ async def _tick():
                     new_status = calculate_status(True, check_result["latency"], 0, snap)
                 else:
                     service.failure_count = (service.failure_count or 0) + 1
+                    service.consecutive_up_count = 0
                     service.latency = check_result.get("latency")
                     service.last_check = now
                     new_status = calculate_status(
@@ -1197,23 +1199,52 @@ async def _tick():
                                     session, snap.id, snap.url, new_status, prev_status
                                 )
 
-                elif new_status == "UP" and prev_status in ("DOWN", "DEGRADED"):
-                    active_q = await session.execute(
-                        select(AlertORM).where(
-                            AlertORM.service_id == snap.id,
-                            AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
-                        )
-                    )
-                    for alert in active_q.scalars():
-                        alert.status = "RESOLVED"
-                        alert.resolved_at = now_utc
+                elif new_status == "UP":
+                    service.consecutive_up_count = (service.consecutive_up_count or 0) + 1
+                    min_recovery = rule["min_recovery_checks"] if rule else 1
 
-                    if not silenced:
-                        if rule is None or rule["notify_recovery"]:
-                            await _notify(snap, g, prev_status, new_status)
-                    await _notify_subscribers(
-                        session, snap.id, snap.url, new_status, prev_status
-                    )
+                    if prev_status in ("DOWN", "DEGRADED"):
+                        # Resolve open alerts immediately regardless of threshold
+                        active_q = await session.execute(
+                            select(AlertORM).where(
+                                AlertORM.service_id == snap.id,
+                                AlertORM.status.in_(["ACTIVE", "ACKNOWLEDGED"]),
+                            )
+                        )
+                        for alert in active_q.scalars():
+                            alert.status = "RESOLVED"
+                            alert.resolved_at = now_utc
+
+                        # Notify only if threshold already met on this first UP tick
+                        if service.consecutive_up_count >= min_recovery:
+                            if not silenced:
+                                if rule is None or rule["notify_recovery"]:
+                                    await _notify(snap, g, prev_status, new_status)
+                            await _notify_subscribers(
+                                session, snap.id, snap.url, new_status, prev_status
+                            )
+                        # else: notification is deferred until threshold is met
+
+                    elif prev_status == "UP" and min_recovery > 1 and service.consecutive_up_count == min_recovery:
+                        # Deferred recovery notification: we just crossed the threshold.
+                        # Check for a recently-resolved alert to confirm this is a real recovery.
+                        recent_window = now_utc - timedelta(
+                            seconds=snap.check_interval * (min_recovery + 2)
+                        )
+                        recent_q = await session.execute(
+                            select(AlertORM).where(
+                                AlertORM.service_id == snap.id,
+                                AlertORM.status == "RESOLVED",
+                                AlertORM.resolved_at >= recent_window,
+                            ).limit(1)
+                        )
+                        if recent_q.scalar_one_or_none() is not None:
+                            if not silenced:
+                                if rule is None or rule["notify_recovery"]:
+                                    await _notify(snap, g, "DOWN", "UP")
+                            await _notify_subscribers(
+                                session, snap.id, snap.url, "UP", "DOWN"
+                            )
 
 
 async def _purge_old_checks():

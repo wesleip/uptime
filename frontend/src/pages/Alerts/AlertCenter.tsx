@@ -37,6 +37,7 @@ interface AlertRule {
   service_id: number | null;
   service_name: string | null;
   min_consecutive_failures: number;
+  min_recovery_checks: number;
   notify_down: boolean;
   notify_degraded: boolean;
   notify_recovery: boolean;
@@ -301,6 +302,7 @@ function AlertRules({ services }: { services: Service[] }) {
   const [form, setForm] = useState({
     service_id: "",
     min_consecutive_failures: 1,
+    min_recovery_checks: 1,
     notify_down: true,
     notify_degraded: false,
     notify_recovery: true,
@@ -328,13 +330,14 @@ function AlertRules({ services }: { services: Service[] }) {
       await api.post("/api/v1/alerts/rules/", {
         service_id: form.service_id ? parseInt(form.service_id) : null,
         min_consecutive_failures: form.min_consecutive_failures,
+        min_recovery_checks: form.min_recovery_checks,
         notify_down: form.notify_down,
         notify_degraded: form.notify_degraded,
         notify_recovery: form.notify_recovery,
       });
       toast.success("Rule created");
       setShowForm(false);
-      setForm({ service_id: "", min_consecutive_failures: 1, notify_down: true, notify_degraded: false, notify_recovery: true });
+      setForm({ service_id: "", min_consecutive_failures: 1, min_recovery_checks: 1, notify_down: true, notify_degraded: false, notify_recovery: true });
       load();
     } catch {
       toast.error("Failed to create rule");
@@ -380,7 +383,7 @@ function AlertRules({ services }: { services: Service[] }) {
       {showForm && (
         <form onSubmit={create} className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
           <p className="text-sm font-medium text-secondary">New Alert Rule</p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="text-xs text-secondary-light mb-1 block">Service (empty = global)</label>
               <select
@@ -393,13 +396,30 @@ function AlertRules({ services }: { services: Service[] }) {
               </select>
             </div>
             <div>
-              <label className="text-xs text-secondary-light mb-1 block">Min consecutive failures</label>
+              <label className="text-xs text-secondary-light mb-1 block">
+                Min failures to alert
+                <span className="ml-1 text-secondary-light/60">(flap ↓)</span>
+              </label>
               <input
                 type="number"
                 min={1}
                 max={20}
                 value={form.min_consecutive_failures}
                 onChange={(e) => setForm((p) => ({ ...p, min_consecutive_failures: parseInt(e.target.value) || 1 }))}
+                className="w-full rounded-lg border border-neutral-medium bg-surface text-secondary text-sm px-3 py-1.5"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-secondary-light mb-1 block">
+                Min UP checks for recovery
+                <span className="ml-1 text-secondary-light/60">(flap ↑)</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={form.min_recovery_checks}
+                onChange={(e) => setForm((p) => ({ ...p, min_recovery_checks: parseInt(e.target.value) || 1 }))}
                 className="w-full rounded-lg border border-neutral-medium bg-surface text-secondary text-sm px-3 py-1.5"
               />
             </div>
@@ -443,7 +463,8 @@ function AlertRules({ services }: { services: Service[] }) {
             <thead>
               <tr className="border-b border-neutral-medium bg-neutral-light/40">
                 <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Scope</th>
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Min failures</th>
+                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Failures</th>
+                <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Recovery</th>
                 <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Notify</th>
                 <th className="px-4 py-2.5 text-left text-xs font-medium text-secondary-light">Enabled</th>
                 <th className="px-4 py-2.5 text-right text-xs font-medium text-secondary-light">Actions</th>
@@ -455,7 +476,8 @@ function AlertRules({ services }: { services: Service[] }) {
                   <td className="px-4 py-3 font-medium text-secondary">
                     {r.service_name ?? <span className="italic text-secondary-light">Global</span>}
                   </td>
-                  <td className="px-4 py-3 text-secondary">{r.min_consecutive_failures}</td>
+                  <td className="px-4 py-3 text-secondary">{r.min_consecutive_failures}×</td>
+                  <td className="px-4 py-3 text-secondary">{r.min_recovery_checks}×</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5">
                       {r.notify_down     && <span className="text-xs px-1.5 py-0.5 rounded bg-error/10 text-error border border-error/15">DOWN</span>}

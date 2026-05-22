@@ -134,6 +134,7 @@ async def list_alert_rules(
                 "service_id": r.service_id,
                 "service_name": service_names.get(r.service_id) if r.service_id else None,
                 "min_consecutive_failures": r.min_consecutive_failures,
+                "min_recovery_checks": r.min_recovery_checks,
                 "notify_down": r.notify_down,
                 "notify_degraded": r.notify_degraded,
                 "notify_recovery": r.notify_recovery,
@@ -158,6 +159,7 @@ async def create_alert_rule(
     rule = AlertRuleORM(
         service_id=int(service_id) if service_id else None,
         min_consecutive_failures=max(1, int(payload.get("min_consecutive_failures", 1))),
+        min_recovery_checks=max(1, int(payload.get("min_recovery_checks", 1))),
         notify_down=bool(payload.get("notify_down", True)),
         notify_degraded=bool(payload.get("notify_degraded", False)),
         notify_recovery=bool(payload.get("notify_recovery", True)),
@@ -181,6 +183,8 @@ async def update_alert_rule(
         raise HTTPException(status_code=404, detail="Rule not found")
     if "min_consecutive_failures" in payload:
         rule.min_consecutive_failures = max(1, int(payload["min_consecutive_failures"]))
+    if "min_recovery_checks" in payload:
+        rule.min_recovery_checks = max(1, int(payload["min_recovery_checks"]))
     if "notify_down" in payload:
         rule.notify_down = bool(payload["notify_down"])
     if "notify_degraded" in payload:

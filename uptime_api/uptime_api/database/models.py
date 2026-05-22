@@ -118,6 +118,8 @@ class ServiceORM(Base):
     )
     # Multi-location: how many locations must report DOWN before triggering DOWN
     min_locations_down: Mapped[int] = mapped_column(Integer, default=1)
+    # Flap detection: tracks consecutive UP checks for deferred recovery notification
+    consecutive_up_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class CheckLocationORM(Base):
@@ -262,6 +264,7 @@ class AlertRuleORM(Base):
         Integer, ForeignKey("services.id", ondelete="CASCADE"), nullable=True
     )
     min_consecutive_failures: Mapped[int] = mapped_column(Integer, default=1)
+    min_recovery_checks: Mapped[int] = mapped_column(Integer, default=1)
     notify_down: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_degraded: Mapped[bool] = mapped_column(Boolean, default=False)
     notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)

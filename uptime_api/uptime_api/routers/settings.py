@@ -34,13 +34,14 @@ class SettingsPayload(BaseModel):
     notify_recovery: bool
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
+    teams_webhook_url: str = ""
     check_retention_days: int = 90
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
     notify_email: str = ""
 
-    @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", mode="before")
+    @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
     def _validate_webhook_urls(cls, v):
         if not v:
@@ -100,6 +101,7 @@ async def get_settings(
         "notify_recovery": s.notify_recovery,
         "slack_webhook_url": s.slack_webhook_url or "",
         "discord_webhook_url": s.discord_webhook_url or "",
+        "teams_webhook_url": s.teams_webhook_url or "",
         "check_retention_days": s.check_retention_days if s.check_retention_days is not None else 90,
         "webhook_template": s.webhook_template or "",
         "enable_anomaly_detection": bool(s.enable_anomaly_detection),
@@ -131,6 +133,7 @@ async def update_settings(
     s.notify_recovery = payload.notify_recovery
     s.slack_webhook_url = payload.slack_webhook_url
     s.discord_webhook_url = payload.discord_webhook_url
+    s.teams_webhook_url = payload.teams_webhook_url
     s.check_retention_days = payload.check_retention_days
     s.webhook_template = payload.webhook_template or None
     s.enable_anomaly_detection = payload.enable_anomaly_detection

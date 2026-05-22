@@ -17,6 +17,7 @@ interface SettingsData {
   notify_recovery: boolean;
   slack_webhook_url: string;
   discord_webhook_url: string;
+  teams_webhook_url: string;
   check_retention_days: number;
   webhook_template: string;
   enable_anomaly_detection: boolean;
@@ -487,6 +488,15 @@ export default function Settings() {
               value={form.discord_webhook_url}
               onChange={(e) => set("discord_webhook_url", e.target.value)}
               placeholder="https://discord.com/api/webhooks/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="Microsoft Teams webhook URL" hint="Global Teams notifications via Incoming Webhook (can be overridden per service)">
+            <input
+              type="url"
+              value={form.teams_webhook_url}
+              onChange={(e) => set("teams_webhook_url", e.target.value)}
+              placeholder="https://outlook.office.com/webhook/..."
               className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </Field>

@@ -89,6 +89,7 @@ class ServiceORM(Base):
     # per-service notification overrides
     slack_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     discord_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    teams_webhook_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     # DNS check
     dns_record_type: Mapped[str] = mapped_column(String(10), default="A")
     dns_expected_ip: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -194,6 +195,7 @@ class SettingsORM(Base):
     notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
     slack_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
     discord_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
+    teams_webhook_url: Mapped[str] = mapped_column(String(2048), default="")
     check_retention_days: Mapped[int] = mapped_column(Integer, default=90)
     webhook_template: Mapped[Optional[str]] = mapped_column(Text(), nullable=True)
     enable_anomaly_detection: Mapped[bool] = mapped_column(Boolean, default=False)

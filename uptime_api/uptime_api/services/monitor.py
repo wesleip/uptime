@@ -66,6 +66,7 @@ class ServiceSnapshot:
     domain_last_checked: Optional[datetime]
     slack_webhook_url: Optional[str]
     discord_webhook_url: Optional[str]
+    teams_webhook_url: Optional[str]
     dns_record_type: str = "A"
     dns_expected_ip: Optional[str] = None
     ssl_alert_threshold: int = 30
@@ -85,6 +86,7 @@ class SettingsSnapshot:
     notify_recovery: bool = True
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
+    teams_webhook_url: str = ""
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
@@ -270,6 +272,26 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
             }]
         })
 
+    # Microsoft Teams
+    teams_url = snap.teams_webhook_url or g.teams_webhook_url
+    if teams_url:
+        theme_color = color.lstrip("#")
+        await _send_webhook(teams_url, {
+            "@type": "MessageCard",
+            "@context": "https://schema.org/extensions",
+            "summary": f"Service {new_status}: {snap.url}",
+            "themeColor": theme_color,
+            "sections": [{
+                "activityTitle": f"{emoji} Service status changed",
+                "activitySubtitle": snap.url,
+                "facts": [
+                    {"name": "Previous Status", "value": prev_status},
+                    {"name": "Current Status", "value": new_status},
+                    {"name": "Time", "value": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")},
+                ],
+            }],
+        })
+
     # Email
     if g.notify_email:
         subject = f"[Uptime] {snap.url} is now {new_status}"
@@ -311,6 +333,26 @@ async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_le
                 "color": color,
                 "fields": [{"name": "Days left", "value": str(days_left), "inline": True}],
             }]
+        })
+
+    # Microsoft Teams
+    teams_url = snap.teams_webhook_url or g.teams_webhook_url
+    if teams_url:
+        theme_color = "EF4444" if days_left <= 0 else "F97316"
+        await _send_webhook(teams_url, {
+            "@type": "MessageCard",
+            "@context": "https://schema.org/extensions",
+            "summary": f"SSL Certificate Warning: {snap.url}",
+            "themeColor": theme_color,
+            "sections": [{
+                "activityTitle": f"{emoji} SSL Certificate Warning",
+                "activitySubtitle": snap.url,
+                "facts": [
+                    {"name": "Status", "value": status_txt},
+                    {"name": "Days Left", "value": str(days_left)},
+                    {"name": "Time", "value": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")},
+                ],
+            }],
         })
 
     # Email
@@ -772,6 +814,7 @@ async def _tick():
             notify_recovery=settings_orm.notify_recovery,
             slack_webhook_url=settings_orm.slack_webhook_url or "",
             discord_webhook_url=settings_orm.discord_webhook_url or "",
+            teams_webhook_url=settings_orm.teams_webhook_url or "",
             webhook_template=settings_orm.webhook_template or "",
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
             global_blackout=bool(settings_orm.global_blackout),
@@ -799,6 +842,7 @@ async def _tick():
                 domain_last_checked=s.domain_last_checked,
                 slack_webhook_url=s.slack_webhook_url,
                 discord_webhook_url=s.discord_webhook_url,
+                teams_webhook_url=s.teams_webhook_url,
                 dns_record_type=s.dns_record_type or "A",
                 dns_expected_ip=s.dns_expected_ip,
                 ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,

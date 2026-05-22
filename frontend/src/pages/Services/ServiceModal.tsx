@@ -25,6 +25,7 @@ interface Service {
   ssl_alert_threshold?: number;
   slack_webhook_url?: string | null;
   discord_webhook_url?: string | null;
+  teams_webhook_url?: string | null;
   notes?: string | null;
   sla_target?: number | null;
   priority?: string | null;
@@ -95,6 +96,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
   const [sslAlertThreshold, setSslAlertThreshold] = useState("30");
   const [slackUrl, setSlackUrl] = useState("");
   const [discordUrl, setDiscordUrl] = useState("");
+  const [teamsUrl, setTeamsUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [slaTarget, setSlaTarget] = useState("");
   const [priority, setPriority] = useState<PriorityLevel>("medium");
@@ -124,6 +126,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setSslAlertThreshold(String(service.ssl_alert_threshold ?? 30));
       setSlackUrl(service.slack_webhook_url || "");
       setDiscordUrl(service.discord_webhook_url || "");
+      setTeamsUrl(service.teams_webhook_url || "");
       setNotes(service.notes || "");
       setSlaTarget(service.sla_target != null ? String(service.sla_target) : "");
       setPriority((service.priority as PriorityLevel) || "medium");
@@ -134,7 +137,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       setMonitorType("HTTP"); setTcpPort("");
       setDnsRecordType("A"); setDnsExpectedIp("");
       setSslAlertThreshold("30");
-      setSlackUrl(""); setDiscordUrl("");
+      setSlackUrl(""); setDiscordUrl(""); setTeamsUrl("");
       setNotes(""); setSlaTarget("");
       setPriority("medium");
     }
@@ -168,6 +171,7 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
       ssl_alert_threshold: Number(sslAlertThreshold) || 30,
       slack_webhook_url: slackUrl.trim() || null,
       discord_webhook_url: discordUrl.trim() || null,
+      teams_webhook_url: teamsUrl.trim() || null,
       notes: notes.trim() || null,
       sla_target: slaTarget !== "" ? Math.min(100, Math.max(0, parseFloat(slaTarget))) : null,
       priority,
@@ -409,6 +413,12 @@ export default function ServiceModal({ isOpen, onClose, onSave, service }: Props
                 <label className="text-xs text-secondary-light mb-1 block">Discord webhook URL</label>
                 <input value={discordUrl} onChange={(e) => setDiscordUrl(e.target.value)}
                   placeholder="https://discord.com/api/webhooks/..."
+                  className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
+              </div>
+              <div>
+                <label className="text-xs text-secondary-light mb-1 block">Microsoft Teams webhook URL</label>
+                <input value={teamsUrl} onChange={(e) => setTeamsUrl(e.target.value)}
+                  placeholder="https://outlook.office.com/webhook/..."
                   className="w-full p-2 text-sm rounded-lg bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40" />
               </div>
             </div>

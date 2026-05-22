@@ -163,7 +163,7 @@ SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
        ServiceORM, lógica no monitor loop para checar intervalo.
      - Frontend: novo tipo no ServiceModal + instrução de uso.
 
-[TODO] F2  Microsoft Teams notifications                            [P] ★★★★☆
+[DONE] F2  Microsoft Teams notifications                            [P] ★★★★☆
      - Formato de card diferente do Slack (Adaptive Cards).
        Campo teams_webhook_url em ServiceORM + SettingsORM.
        Disparar em _notify junto com Slack/Discord.

@@ -21,11 +21,12 @@ class ServiceSchema(BaseModel):
     ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
+    teams_webhook_url: Optional[str] = None
     notes: Optional[str] = None
     sla_target: Optional[float] = None
     priority: PriorityLevel = "medium"
 
-    @field_validator("slack_webhook_url", "discord_webhook_url", mode="before")
+    @field_validator("slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
     def _validate_webhook_urls(cls, v):
         return validate_webhook_url(v)
@@ -56,6 +57,7 @@ class ServicePublicSchema(BaseModel):
     ssl_alert_threshold: int = 30
     slack_webhook_url: Optional[str] = None
     discord_webhook_url: Optional[str] = None
+    teams_webhook_url: Optional[str] = None
     notes: Optional[str] = None
     sla_target: Optional[float] = None
     sla_met: Optional[bool] = None

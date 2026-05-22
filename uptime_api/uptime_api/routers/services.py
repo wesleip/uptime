@@ -84,6 +84,7 @@ def _to_public(
         ssl_alert_threshold=s.ssl_alert_threshold if s.ssl_alert_threshold is not None else 30,
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
+        teams_webhook_url=s.teams_webhook_url,
         notes=s.notes,
         sla_target=s.sla_target,
         sla_met=sla_met,
@@ -137,6 +138,7 @@ async def create_service(
         ssl_alert_threshold=service.ssl_alert_threshold,
         slack_webhook_url=service.slack_webhook_url,
         discord_webhook_url=service.discord_webhook_url,
+        teams_webhook_url=service.teams_webhook_url,
         notes=service.notes,
         sla_target=service.sla_target,
         priority=service.priority,
@@ -192,6 +194,7 @@ async def import_services(
                 ssl_alert_threshold=svc.ssl_alert_threshold,
                 slack_webhook_url=svc.slack_webhook_url,
                 discord_webhook_url=svc.discord_webhook_url,
+                teams_webhook_url=svc.teams_webhook_url,
                 notes=svc.notes,
                 sla_target=svc.sla_target,
                 priority=svc.priority,
@@ -480,7 +483,7 @@ async def update_service(
 
     _tracked = ["name", "url", "tags", "group_id", "depends_on", "monitor_type", "tcp_port",
                 "dns_record_type", "dns_expected_ip", "ssl_alert_threshold",
-                "slack_webhook_url", "discord_webhook_url", "notes", "sla_target", "priority"]
+                "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", "notes", "sla_target", "priority"]
     old_vals = {f: getattr(s, f) for f in _tracked}
 
     s.name = service_data.name
@@ -495,6 +498,7 @@ async def update_service(
     s.ssl_alert_threshold = service_data.ssl_alert_threshold
     s.slack_webhook_url = service_data.slack_webhook_url
     s.discord_webhook_url = service_data.discord_webhook_url
+    s.teams_webhook_url = service_data.teams_webhook_url
     s.notes = service_data.notes
     s.sla_target = service_data.sla_target
     s.priority = service_data.priority
@@ -675,6 +679,7 @@ async def clone_service(
         ssl_alert_threshold=s.ssl_alert_threshold,
         slack_webhook_url=s.slack_webhook_url,
         discord_webhook_url=s.discord_webhook_url,
+        teams_webhook_url=s.teams_webhook_url,
         notes=s.notes,
         sla_target=s.sla_target,
         priority=s.priority,

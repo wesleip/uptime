@@ -287,6 +287,59 @@ Retorna um badge SVG com o status atual do serviço. Útil para embutir em READM
 
 ---
 
+## Métricas Prometheus
+
+```http
+GET /api/v1/metrics/
+```
+
+Retorna métricas no formato de exposição do Prometheus (`text/plain; version=0.0.4`). Não requer autenticação — compatível com scrapers Prometheus sem configuração adicional.
+
+### Métricas exportadas
+
+| Métrica | Tipo | Descrição |
+|---------|------|-----------|
+| `uptime_service_status` | gauge | Status numérico: `1`=UP, `0.5`=DEGRADED, `0`=DOWN, `-1`=MAINTENANCE, `-2`=PAUSED |
+| `uptime_service_latency_ms` | gauge | Latência do último check em milissegundos |
+| `uptime_checks_total` | counter | Total de checks registrados para o serviço |
+| `uptime_service_paused` | gauge | `1` se pausado, `0` se ativo |
+
+Labels em todas as métricas: `service` (nome), `id` (ID numérico), `url` (para `status` e `latency`).
+
+### Exemplo de saída
+
+```
+# HELP uptime_service_status Current service status (1=UP, 0.5=DEGRADED, 0=DOWN, ...)
+# TYPE uptime_service_status gauge
+uptime_service_status{service="API Principal",id="1",url="https://api.exemplo.com"} 1
+uptime_service_status{service="Worker ETL",id="2",url="https://etl.interno"} 0.5
+
+# HELP uptime_service_latency_ms Latest check latency in milliseconds
+# TYPE uptime_service_latency_ms gauge
+uptime_service_latency_ms{service="API Principal",id="1",url="https://api.exemplo.com"} 43.200
+
+# HELP uptime_checks_total Total number of checks recorded for the service
+# TYPE uptime_checks_total counter
+uptime_checks_total{service="API Principal",id="1"} 8640
+
+# HELP uptime_service_paused Whether the service is paused (1=paused, 0=active)
+# TYPE uptime_service_paused gauge
+uptime_service_paused{service="API Principal",id="1"} 0
+```
+
+### Configuração Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: uptime-monitor
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["localhost:8000"]
+    metrics_path: /api/v1/metrics/
+```
+
+---
+
 ## Health check
 
 ```http

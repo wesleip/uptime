@@ -227,7 +227,7 @@ SPRINT B — STATUS PAGE (conversão e visibilidade)
 SPRINT C — OBSERVABILIDADE E INTEGRAÇÕES
 ------------------------------------------------------------------------
 
-[TODO] F10 Prometheus /metrics endpoint                             [P] ★★★★☆
+[DONE] F10 Prometheus /metrics endpoint                             [P] ★★★★☆
      - GET /api/v1/metrics retorna formato Prometheus text:
          uptime_service_status{service="api",id="1"} 1
          uptime_service_latency_ms{service="api",id="1"} 43.2

@@ -258,7 +258,7 @@ SPRINT C — OBSERVABILIDADE E INTEGRAÇÕES
      - Adicionar campo min_recovery_checks em AlertRuleORM:
        só notificar RECOVERY após N checks UP consecutivos.
 
-[TODO] F14 Screenshot on failure                                    [G] ★★★☆☆
+[DONE] F14 Screenshot on failure                                    [G] ★★★☆☆
      - Ao detectar DOWN em serviço HTTP, tirar screenshot com
        Playwright headless e armazenar (S3 / diretório local).
        Exibir thumbnail em ServiceDetails.

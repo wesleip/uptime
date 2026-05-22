@@ -45,6 +45,7 @@ class SettingsPayload(BaseModel):
     pagerduty_key: str = ""
     opsgenie_key: str = ""
     weekly_report_enabled: bool = False
+    screenshot_on_failure: bool = False
 
     @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
@@ -117,6 +118,7 @@ async def get_settings(
         "pagerduty_key": s.pagerduty_key or "",
         "opsgenie_key": s.opsgenie_key or "",
         "weekly_report_enabled": bool(s.weekly_report_enabled),
+        "screenshot_on_failure": bool(s.screenshot_on_failure),
     }
 
 
@@ -154,6 +156,7 @@ async def update_settings(
     s.pagerduty_key = payload.pagerduty_key
     s.opsgenie_key = payload.opsgenie_key
     s.weekly_report_enabled = payload.weekly_report_enabled
+    s.screenshot_on_failure = payload.screenshot_on_failure
     await db.commit()
     return {"message": "Settings updated"}
 

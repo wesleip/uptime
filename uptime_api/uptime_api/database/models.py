@@ -120,6 +120,8 @@ class ServiceORM(Base):
     min_locations_down: Mapped[int] = mapped_column(Integer, default=1)
     # Flap detection: tracks consecutive UP checks for deferred recovery notification
     consecutive_up_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Screenshot on failure
+    last_screenshot_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CheckLocationORM(Base):
@@ -221,6 +223,7 @@ class SettingsORM(Base):
     pagerduty_key: Mapped[str] = mapped_column(String(512), default="")
     opsgenie_key: Mapped[str] = mapped_column(String(512), default="")
     weekly_report_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    screenshot_on_failure: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class IncidentORM(Base):

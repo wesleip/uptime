@@ -101,6 +101,7 @@ class SettingsSnapshot:
     global_blackout: bool = False
     notify_email: str = ""
     weekly_report_enabled: bool = False
+    screenshot_on_failure: bool = False
 
 
 # =========================================================
@@ -883,6 +884,24 @@ async def _check_heartbeat_timeouts(snapshots: list, now: datetime) -> None:
 
 
 # =========================================================
+# SCREENSHOT CAPTURE
+# =========================================================
+async def _capture_screenshot(service_id: int, url: str) -> None:
+    """Background task: take a Playwright screenshot and update last_screenshot_at."""
+    try:
+        from uptime_api.utils.screenshot import take_screenshot
+        path = await take_screenshot(url, service_id)
+        if path:
+            async with AsyncSessionLocal() as session:
+                service = await session.get(ServiceORM, service_id)
+                if service:
+                    service.last_screenshot_at = datetime.now(timezone.utc)
+                    await session.commit()
+    except Exception as exc:
+        print(f"[screenshot] Background task error for service {service_id}: {exc}")
+
+
+# =========================================================
 # MAIN MONITOR TICK
 # =========================================================
 async def _tick():
@@ -953,6 +972,7 @@ async def _tick():
             global_blackout=bool(settings_orm.global_blackout),
             notify_email=settings_orm.notify_email or "",
             weekly_report_enabled=bool(settings_orm.weekly_report_enabled),
+            screenshot_on_failure=bool(settings_orm.screenshot_on_failure),
         )
 
         snapshots = [
@@ -1159,6 +1179,16 @@ async def _tick():
                 rule = _get_alert_rule(alert_rules, snap.id)
                 threshold = rule["min_consecutive_failures"] if rule else 1
                 silenced = _is_silenced(alert_silences, snap.id, now) or g.global_blackout
+
+                # Screenshot on new DOWN transition (HTTP/WEBSOCKET services only)
+                if (
+                    new_status == "DOWN"
+                    and prev_status != "DOWN"
+                    and g.screenshot_on_failure
+                    and snap.monitor_type.upper() in ("HTTP", "WEBSOCKET")
+                    and snap.url
+                ):
+                    asyncio.create_task(_capture_screenshot(snap.id, snap.url))
 
                 if new_status in ("DOWN", "DEGRADED") and service.failure_count >= threshold:
                     if not g.global_blackout:

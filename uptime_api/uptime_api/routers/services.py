@@ -1267,3 +1267,23 @@ async def export_service_data(
             headers={"Content-Disposition": f"attachment; filename=service_{service_id}.csv"},
         )
     return {"service_id": service_id, "checks": rows}
+
+
+# =========================================================
+# SCREENSHOT
+# =========================================================
+@router.get("/{service_id}/screenshot/latest")
+async def get_latest_screenshot(
+    service_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: UserORM = Depends(get_current_user),
+):
+    """Return the most recent failure screenshot for a service as image/png."""
+    from fastapi.responses import FileResponse
+    from uptime_api.utils.screenshot import latest_screenshot_path
+
+    await _find(db, service_id)
+    path = latest_screenshot_path(service_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No screenshot available")
+    return FileResponse(path, media_type="image/png")

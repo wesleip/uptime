@@ -28,6 +28,7 @@ interface SettingsData {
   pagerduty_key: string;
   opsgenie_key: string;
   weekly_report_enabled: boolean;
+  screenshot_on_failure: boolean;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -596,6 +597,12 @@ export default function Settings() {
             description="Every Monday: 7-day summary with uptime %, incidents, and SLA violations sent to the notification email"
             checked={form.weekly_report_enabled}
             onChange={(v) => set("weekly_report_enabled", v)}
+          />
+          <Toggle
+            label="Screenshot on failure"
+            description="Capture a Playwright screenshot when an HTTP service goes DOWN. Requires playwright + chromium in the API container."
+            checked={form.screenshot_on_failure}
+            onChange={(v) => set("screenshot_on_failure", v)}
           />
         </div>
 

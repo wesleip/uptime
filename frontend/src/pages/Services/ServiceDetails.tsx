@@ -153,6 +153,7 @@ interface Service {
   is_affected?: boolean;
   heartbeat_token?: string | null;
   last_ping?: string | null;
+  last_screenshot_at?: string | null;
 }
 
 interface ServiceOption {
@@ -288,6 +289,8 @@ export default function ServiceDetails() {
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [screenshotLightbox, setScreenshotLightbox] = useState(false);
+  const [screenshotExists, setScreenshotExists] = useState(false);
 
   const [config, setConfig] = useState<ServiceConfig | null>(null);
   const [configOverride, setConfigOverride] = useState(false);
@@ -342,6 +345,10 @@ export default function ServiceDetails() {
       if (!isEditingRef.current) {
         setForm(serviceRes.data);
       }
+      // Check screenshot availability (non-blocking)
+      api.get(`/api/v1/services/${id}/screenshot/latest`, { responseType: "blob" })
+        .then(() => setScreenshotExists(true))
+        .catch(() => setScreenshotExists(false));
       setMetrics(metricsRes.data.checks || []);
       setSummary(summaryRes.data);
       setEvents(eventsRes.data.events || []);
@@ -1084,6 +1091,55 @@ export default function ServiceDetails() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* FAILURE SCREENSHOT */}
+      {screenshotExists && (
+        <div className="bg-surface border border-neutral-medium rounded-xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-sm font-medium text-secondary">Last failure screenshot</p>
+            {service?.last_screenshot_at && (
+              <span className="text-xs text-secondary-light">
+                {new Date(service.last_screenshot_at).toLocaleString()}
+              </span>
+            )}
+          </div>
+          <button
+            onClick={() => setScreenshotLightbox(true)}
+            className="block w-full rounded-lg overflow-hidden border border-neutral-medium hover:border-primary/40 transition-colors"
+            title="Click to enlarge"
+          >
+            <img
+              src={`${API_BASE}/api/v1/services/${service?.id}/screenshot/latest`}
+              alt="Failure screenshot"
+              className="w-full object-cover max-h-48 object-top"
+              onError={() => setScreenshotExists(false)}
+            />
+          </button>
+          <p className="text-xs text-secondary-light mt-2">Click to enlarge</p>
+        </div>
+      )}
+
+      {/* SCREENSHOT LIGHTBOX */}
+      {screenshotLightbox && service && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setScreenshotLightbox(false)}
+        >
+          <div className="relative max-w-5xl w-full" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setScreenshotLightbox(false)}
+              className="absolute -top-8 right-0 text-white text-sm hover:underline"
+            >
+              Close
+            </button>
+            <img
+              src={`${API_BASE}/api/v1/services/${service.id}/screenshot/latest`}
+              alt="Failure screenshot (full)"
+              className="w-full rounded-lg shadow-2xl"
+            />
           </div>
         </div>
       )}

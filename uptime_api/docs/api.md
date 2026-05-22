@@ -369,6 +369,23 @@ scrape_configs:
 
 ---
 
+## Screenshots (F14)
+
+Requires `screenshot_on_failure` enabled in settings and Playwright/Chromium installed in the API container.
+
+### Get latest screenshot for a service
+
+```http
+GET /api/v1/services/{service_id}/screenshot/latest
+Authorization: Bearer <token>
+```
+
+Returns the most recent PNG screenshot captured when the service went DOWN. Responds with `404` if no screenshot is available.
+
+Screenshots are stored in `SCREENSHOT_DIR` (default `/app/screenshots`) and rotated — at most `SCREENSHOT_KEEP_MAX` (default `5`) per service.
+
+---
+
 ## Health check
 
 ```http

@@ -114,6 +114,7 @@ Para habilitar o envio de e-mails, defina as variáveis de ambiente no `.env`:
 | Alert on DEGRADED | Notifica quando serviço fica DEGRADED |
 | Alert on recovery | Notifica quando serviço volta ao UP |
 | Weekly email report | Toda segunda-feira: resumo dos últimos 7 dias com uptime %, incidentes e violações de SLA, enviado para o *Notification email* |
+| Screenshot on failure | Captura um screenshot Playwright (headless Chromium) quando um serviço HTTP vai DOWN. Requer `playwright` + `chromium` instalados no container da API. Screenshots ficam em `SCREENSHOT_DIR` (padrão `/app/screenshots`), máximo `SCREENSHOT_KEEP_MAX` (padrão 5) por serviço. Disponível em `GET /api/v1/services/{id}/screenshot/latest`. |
 
 ---
 
@@ -143,3 +144,5 @@ Todas as variáveis são lidas de `uptime_api/.env` (copie de `.env.example`).
 | `SMTP_USER` | — | não | Usuário SMTP |
 | `SMTP_PASS` | — | não | Senha SMTP |
 | `SMTP_FROM` | `SMTP_USER` | não | Endereço remetente |
+| `SCREENSHOT_DIR` | `/app/screenshots` | não | Diretório onde os screenshots são salvos |
+| `SCREENSHOT_KEEP_MAX` | `5` | não | Número máximo de screenshots retidos por serviço |

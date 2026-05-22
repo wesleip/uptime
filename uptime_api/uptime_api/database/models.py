@@ -203,6 +203,8 @@ class SettingsORM(Base):
     notify_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     telegram_bot_token: Mapped[str] = mapped_column(String(512), default="")
     telegram_chat_id: Mapped[str] = mapped_column(String(128), default="")
+    pagerduty_key: Mapped[str] = mapped_column(String(512), default="")
+    opsgenie_key: Mapped[str] = mapped_column(String(512), default="")
 
 
 class IncidentORM(Base):

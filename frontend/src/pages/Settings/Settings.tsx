@@ -25,6 +25,8 @@ interface SettingsData {
   notify_email: string;
   telegram_bot_token: string;
   telegram_chat_id: string;
+  pagerduty_key: string;
+  opsgenie_key: string;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -499,6 +501,27 @@ export default function Settings() {
               value={form.teams_webhook_url}
               onChange={(e) => set("teams_webhook_url", e.target.value)}
               placeholder="https://outlook.office.com/webhook/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Field label="PagerDuty routing key" hint="Events API v2 integration key — triggers and auto-resolves incidents">
+            <input
+              type="password"
+              value={form.pagerduty_key}
+              onChange={(e) => set("pagerduty_key", e.target.value)}
+              placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="OpsGenie API key" hint="OpsGenie API key — creates and auto-closes alerts on recovery">
+            <input
+              type="password"
+              value={form.opsgenie_key}
+              onChange={(e) => set("opsgenie_key", e.target.value)}
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
               className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </Field>

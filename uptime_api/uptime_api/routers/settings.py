@@ -42,6 +42,8 @@ class SettingsPayload(BaseModel):
     notify_email: str = ""
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    pagerduty_key: str = ""
+    opsgenie_key: str = ""
 
     @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
@@ -111,6 +113,8 @@ async def get_settings(
         "notify_email": s.notify_email or "",
         "telegram_bot_token": s.telegram_bot_token or "",
         "telegram_chat_id": s.telegram_chat_id or "",
+        "pagerduty_key": s.pagerduty_key or "",
+        "opsgenie_key": s.opsgenie_key or "",
     }
 
 
@@ -145,6 +149,8 @@ async def update_settings(
     s.notify_email = payload.notify_email or None
     s.telegram_bot_token = payload.telegram_bot_token
     s.telegram_chat_id = payload.telegram_chat_id
+    s.pagerduty_key = payload.pagerduty_key
+    s.opsgenie_key = payload.opsgenie_key
     await db.commit()
     return {"message": "Settings updated"}
 

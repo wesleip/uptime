@@ -184,7 +184,7 @@ SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
        step.
      - Diferencial forte do BetterUptime.
 
-[TODO] F5  PagerDuty e OpsGenie integration                         [M] ★★★☆☆
+[DONE] F5  PagerDuty e OpsGenie integration                         [M] ★★★☆☆
      - Integração direta (não apenas webhook genérico):
        PagerDuty Events API v2 (routing_key + payload padrão).
        OpsGenie Alert API.

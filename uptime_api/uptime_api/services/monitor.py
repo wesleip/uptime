@@ -90,6 +90,8 @@ class SettingsSnapshot:
     teams_webhook_url: str = ""
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    pagerduty_key: str = ""
+    opsgenie_key: str = ""
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
@@ -205,6 +207,68 @@ async def _send_telegram(token: str, chat_id: str, text: str):
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             await client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"})
+    except Exception:
+        pass
+
+
+async def _send_pagerduty(routing_key: str, service_id: int, service_url: str,
+                          new_status: str, prev_status: str):
+    if not routing_key:
+        return
+    dedup_key = f"uptime-service-{service_id}"
+    if new_status == "UP":
+        body = {"routing_key": routing_key, "event_action": "resolve", "dedup_key": dedup_key}
+    else:
+        severity = "critical" if new_status == "DOWN" else "warning"
+        body = {
+            "routing_key": routing_key,
+            "event_action": "trigger",
+            "dedup_key": dedup_key,
+            "payload": {
+                "summary": f"Service {new_status}: {service_url}",
+                "severity": severity,
+                "source": "uptime-monitor",
+                "component": service_url,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "custom_details": {"previous_status": prev_status},
+            },
+        }
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            await client.post("https://events.pagerduty.com/v2/enqueue", json=body)
+    except Exception:
+        pass
+
+
+async def _send_opsgenie(api_key: str, service_id: int, service_url: str,
+                         new_status: str, prev_status: str):
+    if not api_key:
+        return
+    alias = f"uptime-service-{service_id}"
+    headers = {"Authorization": f"GenieKey {api_key}", "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            if new_status == "UP":
+                await client.post(
+                    f"https://api.opsgenie.com/v2/alerts/{alias}/close",
+                    headers=headers,
+                    params={"identifierType": "alias"},
+                    json={"note": f"Recovered — previous status: {prev_status}"},
+                )
+            else:
+                priority = "P1" if new_status == "DOWN" else "P3"
+                await client.post(
+                    "https://api.opsgenie.com/v2/alerts",
+                    headers=headers,
+                    json={
+                        "message": f"Service {new_status}: {service_url}",
+                        "alias": alias,
+                        "description": f"{service_url} changed from {prev_status} to {new_status}.",
+                        "priority": priority,
+                        "source": "uptime-monitor",
+                        "tags": [new_status],
+                    },
+                )
     except Exception:
         pass
 
@@ -326,6 +390,14 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
             f"Time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"
         )
         await _send_telegram(g.telegram_bot_token, g.telegram_chat_id, tg_text)
+
+    # PagerDuty
+    if g.pagerduty_key:
+        await _send_pagerduty(g.pagerduty_key, snap.id, snap.url, new_status, prev_status)
+
+    # OpsGenie
+    if g.opsgenie_key:
+        await _send_opsgenie(g.opsgenie_key, snap.id, snap.url, new_status, prev_status)
 
     # Email
     if g.notify_email:
@@ -868,6 +940,8 @@ async def _tick():
             teams_webhook_url=settings_orm.teams_webhook_url or "",
             telegram_bot_token=settings_orm.telegram_bot_token or "",
             telegram_chat_id=settings_orm.telegram_chat_id or "",
+            pagerduty_key=settings_orm.pagerduty_key or "",
+            opsgenie_key=settings_orm.opsgenie_key or "",
             webhook_template=settings_orm.webhook_template or "",
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
             global_blackout=bool(settings_orm.global_blackout),

@@ -201,6 +201,8 @@ class SettingsORM(Base):
     enable_anomaly_detection: Mapped[bool] = mapped_column(Boolean, default=False)
     global_blackout: Mapped[bool] = mapped_column(Boolean, default=False)
     notify_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    telegram_bot_token: Mapped[str] = mapped_column(String(512), default="")
+    telegram_chat_id: Mapped[str] = mapped_column(String(128), default="")
 
 
 class IncidentORM(Base):

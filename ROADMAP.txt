@@ -169,7 +169,7 @@ SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
        Disparar em _notify junto com Slack/Discord.
      - Muito solicitado em ambientes corporativos.
 
-[TODO] F3  Telegram notifications                                   [P] ★★★★☆
+[DONE] F3  Telegram notifications                                   [P] ★★★★☆
      - Bot API: POST https://api.telegram.org/bot{token}/sendMessage
        com chat_id configurável. Campo telegram_bot_token e
        telegram_chat_id em Settings.

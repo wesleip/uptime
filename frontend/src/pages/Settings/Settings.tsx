@@ -23,6 +23,8 @@ interface SettingsData {
   enable_anomaly_detection: boolean;
   global_blackout: boolean;
   notify_email: string;
+  telegram_bot_token: string;
+  telegram_chat_id: string;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -497,6 +499,27 @@ export default function Settings() {
               value={form.teams_webhook_url}
               onChange={(e) => set("teams_webhook_url", e.target.value)}
               placeholder="https://outlook.office.com/webhook/..."
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Field label="Telegram bot token" hint="Bot token from @BotFather — used to send Telegram notifications">
+            <input
+              type="password"
+              value={form.telegram_bot_token}
+              onChange={(e) => set("telegram_bot_token", e.target.value)}
+              placeholder="123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxx"
+              className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </Field>
+          <Field label="Telegram chat ID" hint="Chat or channel ID where notifications are delivered (e.g. -100123456789)">
+            <input
+              type="text"
+              value={form.telegram_chat_id}
+              onChange={(e) => set("telegram_chat_id", e.target.value)}
+              placeholder="-100123456789"
               className="w-full p-2 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
             />
           </Field>

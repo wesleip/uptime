@@ -40,6 +40,8 @@ class SettingsPayload(BaseModel):
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
     notify_email: str = ""
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
 
     @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
@@ -107,6 +109,8 @@ async def get_settings(
         "enable_anomaly_detection": bool(s.enable_anomaly_detection),
         "global_blackout": bool(s.global_blackout),
         "notify_email": s.notify_email or "",
+        "telegram_bot_token": s.telegram_bot_token or "",
+        "telegram_chat_id": s.telegram_chat_id or "",
     }
 
 
@@ -139,6 +143,8 @@ async def update_settings(
     s.enable_anomaly_detection = payload.enable_anomaly_detection
     s.global_blackout = payload.global_blackout
     s.notify_email = payload.notify_email or None
+    s.telegram_bot_token = payload.telegram_bot_token
+    s.telegram_chat_id = payload.telegram_chat_id
     await db.commit()
     return {"message": "Settings updated"}
 

@@ -87,6 +87,8 @@ class SettingsSnapshot:
     slack_webhook_url: str = ""
     discord_webhook_url: str = ""
     teams_webhook_url: str = ""
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
     webhook_template: str = ""
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
@@ -180,6 +182,17 @@ async def _send_webhook(url: str, payload: dict):
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             await client.post(url, json=payload)
+    except Exception:
+        pass
+
+
+async def _send_telegram(token: str, chat_id: str, text: str):
+    if not token or not chat_id:
+        return
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            await client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"})
     except Exception:
         pass
 
@@ -292,6 +305,16 @@ async def _notify(snap: ServiceSnapshot, g: SettingsSnapshot,
             }],
         })
 
+    # Telegram
+    if g.telegram_bot_token and g.telegram_chat_id:
+        tg_text = (
+            f"{emoji} *Service status changed*\n"
+            f"URL: `{snap.url}`\n"
+            f"Previous: {prev_status} → Current: *{new_status}*\n"
+            f"Time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"
+        )
+        await _send_telegram(g.telegram_bot_token, g.telegram_chat_id, tg_text)
+
     # Email
     if g.notify_email:
         subject = f"[Uptime] {snap.url} is now {new_status}"
@@ -354,6 +377,17 @@ async def _notify_ssl_expiry(snap: ServiceSnapshot, g: SettingsSnapshot, days_le
                 ],
             }],
         })
+
+    # Telegram
+    if g.telegram_bot_token and g.telegram_chat_id:
+        tg_text = (
+            f"{emoji} *SSL Certificate Warning*\n"
+            f"URL: `{snap.url}`\n"
+            f"Status: {status_txt}\n"
+            f"Days left: {days_left}\n"
+            f"Time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"
+        )
+        await _send_telegram(g.telegram_bot_token, g.telegram_chat_id, tg_text)
 
     # Email
     if g.notify_email:
@@ -815,6 +849,8 @@ async def _tick():
             slack_webhook_url=settings_orm.slack_webhook_url or "",
             discord_webhook_url=settings_orm.discord_webhook_url or "",
             teams_webhook_url=settings_orm.teams_webhook_url or "",
+            telegram_bot_token=settings_orm.telegram_bot_token or "",
+            telegram_chat_id=settings_orm.telegram_chat_id or "",
             webhook_template=settings_orm.webhook_template or "",
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
             global_blackout=bool(settings_orm.global_blackout),

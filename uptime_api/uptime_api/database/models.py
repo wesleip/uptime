@@ -285,6 +285,26 @@ class AlertORM(Base):
     resolved_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    escalation_policy_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("escalation_policies.id", ondelete="SET NULL"), nullable=True
+    )
+    escalation_step: Mapped[int] = mapped_column(Integer, default=0)
+    next_escalation_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class EscalationPolicyORM(Base):
+    __tablename__ = "escalation_policies"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255))
+    service_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("services.id", ondelete="CASCADE"), nullable=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # steps: list of {step_order, delay_minutes, channel, target}
+    steps: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class AuditLogORM(Base):

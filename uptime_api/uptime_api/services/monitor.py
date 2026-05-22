@@ -24,6 +24,7 @@ from uptime_api.database.models import (
     AlertRuleORM,
     AlertSilenceORM,
     CheckORM,
+    EscalationPolicyORM,
     EventORM,
     MaintenanceWindowORM,
     ServiceORM,
@@ -100,6 +101,17 @@ class SettingsSnapshot:
 # =========================================================
 def _eff(a, b):
     return a if a is not None else b
+
+
+def _find_escalation_policy(policies, service_id: int):
+    """Return the most specific enabled policy: service-level first, then global."""
+    for p in policies:
+        if p.service_id == service_id and p.steps:
+            return p
+    for p in policies:
+        if p.service_id is None and p.steps:
+            return p
+    return None
 
 
 def _due_for_check(snap: ServiceSnapshot, now: datetime) -> bool:
@@ -836,6 +848,11 @@ async def _tick():
             for s in silences_result.scalars().all()
         ]
 
+        policies_result = await session.execute(
+            select(EscalationPolicyORM).where(EscalationPolicyORM.enabled == True)  # noqa: E712
+        )
+        escalation_policies = policies_result.scalars().all()
+
         g = SettingsSnapshot(
             check_interval=settings_orm.check_interval,
             timeout=settings_orm.timeout,
@@ -1038,11 +1055,22 @@ async def _tick():
                             ).limit(1)
                         )
                         if existing.scalar_one_or_none() is None:
+                            _esc_policy = _find_escalation_policy(escalation_policies, snap.id)
+                            _esc_step0_delay = (
+                                sorted(_esc_policy.steps, key=lambda s: s["step_order"])[0]["delay_minutes"]
+                                if _esc_policy and _esc_policy.steps else None
+                            )
                             session.add(AlertORM(
                                 service_id=snap.id,
                                 type=new_status,
                                 status="ACTIVE",
                                 created_at=now_utc,
+                                escalation_policy_id=_esc_policy.id if _esc_policy else None,
+                                escalation_step=0,
+                                next_escalation_at=(
+                                    now_utc + timedelta(minutes=_esc_step0_delay)
+                                    if _esc_step0_delay is not None else None
+                                ),
                             ))
                             if not silenced:
                                 should_notify = True
@@ -1130,6 +1158,140 @@ async def _advance_recurring_windows() -> None:
         await session.commit()
 
 
+async def _fire_escalation_step(step: dict, alert: AlertORM, service: ServiceORM, settings: SettingsORM):
+    channel = step.get("channel", "")
+    target = step.get("target", "").strip()
+    emoji = "🔴" if alert.type == "DOWN" else "🟠"
+    msg = (
+        f"{emoji} *Escalation — {alert.type}*\n"
+        f"Service: `{service.url}`\n"
+        f"Step {step.get('step_order', '?')} escalation triggered\n"
+        f"Time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"
+    )
+    color = "#EF4444" if alert.type == "DOWN" else "#F97316"
+
+    if channel == "slack":
+        url = target or settings.slack_webhook_url or ""
+        if url:
+            await _send_webhook(url, {
+                "text": f"{emoji} *Escalation alert: {service.url} is {alert.type}*",
+                "attachments": [{"color": color, "text": f"Step {step.get('step_order')} escalation"}],
+            })
+
+    elif channel == "discord":
+        url = target or settings.discord_webhook_url or ""
+        if url:
+            await _send_webhook(url, {
+                "embeds": [{
+                    "title": f"{emoji} Escalation: service is {alert.type}",
+                    "description": f"**{service.url}** — step {step.get('step_order')} escalation",
+                    "color": int(color.lstrip("#"), 16),
+                }]
+            })
+
+    elif channel == "teams":
+        url = target or settings.teams_webhook_url or ""
+        if url:
+            await _send_webhook(url, {
+                "@type": "MessageCard",
+                "@context": "https://schema.org/extensions",
+                "summary": f"Escalation: {service.url} is {alert.type}",
+                "themeColor": color.lstrip("#"),
+                "sections": [{
+                    "activityTitle": f"{emoji} Escalation — {alert.type}",
+                    "activitySubtitle": service.url,
+                    "facts": [
+                        {"name": "Step", "value": str(step.get("step_order", "?"))},
+                        {"name": "Time", "value": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")},
+                    ],
+                }],
+            })
+
+    elif channel == "telegram":
+        tok = settings.telegram_bot_token or ""
+        chat = target or settings.telegram_chat_id or ""
+        if tok and chat:
+            await _send_telegram(tok, chat, msg)
+
+    elif channel == "email":
+        addr = target or settings.notify_email or ""
+        if addr:
+            subject = f"[Uptime] Escalation: {service.url} is {alert.type}"
+            body = (
+                f"Escalation Alert\n\n"
+                f"URL:  {service.url}\n"
+                f"Status: {alert.type}\n"
+                f"Step: {step.get('step_order', '?')}\n"
+                f"Time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
+            )
+            await _send_email(addr, subject, body)
+
+    elif channel == "webhook":
+        if target:
+            await _send_webhook(target, {
+                "service_url": service.url,
+                "status": alert.type,
+                "escalation_step": step.get("step_order"),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
+
+async def _run_escalation_check():
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        q = await session.execute(
+            select(AlertORM).where(
+                AlertORM.status == "ACTIVE",
+                AlertORM.escalation_policy_id.isnot(None),
+                AlertORM.next_escalation_at.isnot(None),
+                AlertORM.next_escalation_at <= now,
+            )
+        )
+        due_alerts = q.scalars().all()
+        if not due_alerts:
+            return
+
+        settings_q = await session.execute(select(SettingsORM).where(SettingsORM.id == 1))
+        settings_orm = settings_q.scalar_one_or_none()
+        if not settings_orm:
+            return
+
+        for alert in due_alerts:
+            policy_q = await session.execute(
+                select(EscalationPolicyORM).where(EscalationPolicyORM.id == alert.escalation_policy_id)
+            )
+            policy = policy_q.scalar_one_or_none()
+            if not policy or not policy.steps:
+                alert.next_escalation_at = None
+                continue
+
+            sorted_steps = sorted(policy.steps, key=lambda s: s["step_order"])
+            step_idx = alert.escalation_step
+            if step_idx >= len(sorted_steps):
+                alert.next_escalation_at = None
+                continue
+
+            step = sorted_steps[step_idx]
+            service = await session.get(ServiceORM, alert.service_id)
+            if service is None:
+                alert.next_escalation_at = None
+                continue
+
+            try:
+                await _fire_escalation_step(step, alert, service, settings_orm)
+            except Exception as e:
+                print(f"[escalation] step fire error: {e}")
+
+            alert.escalation_step = step_idx + 1
+            if step_idx + 1 < len(sorted_steps):
+                next_step = sorted_steps[step_idx + 1]
+                alert.next_escalation_at = now + timedelta(minutes=next_step["delay_minutes"])
+            else:
+                alert.next_escalation_at = None
+
+        await session.commit()
+
+
 async def monitor_loop():
     last_purge: Optional[datetime] = None
     last_recurrence: Optional[datetime] = None
@@ -1138,6 +1300,11 @@ async def monitor_loop():
             await _tick()
         except Exception as e:
             print(f"[monitor] Error: {e}")
+
+        try:
+            await _run_escalation_check()
+        except Exception as e:
+            print(f"[monitor] Escalation error: {e}")
 
         now = datetime.now(timezone.utc)
         # Advance recurring maintenance windows every 5 minutes

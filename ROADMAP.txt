@@ -175,7 +175,7 @@ SPRINT A — NOTIFICAÇÕES E ALERTAS (maior retenção, menor churn)
        telegram_chat_id em Settings.
      - Popular no Brasil e na Europa — diferencial relevante.
 
-[TODO] F4  Escalation policy (on-call)                              [G] ★★★★☆
+[DONE] F4  Escalation policy (on-call)                              [G] ★★★★☆
      - Se o alerta não for reconhecido (ACK) em N minutos, escalar para
        o próximo canal/pessoa. Ex: Slack → se sem ACK em 5 min → email
        → se sem ACK em 10 min → SMS.

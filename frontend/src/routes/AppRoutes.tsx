@@ -11,6 +11,7 @@ import Settings from "../pages/Settings/Settings";
 import AlertCenter from "../pages/Alerts/AlertCenter";
 import AuditLog from "../pages/Audit/AuditLog";
 import StatusPages from "../pages/StatusPages/StatusPages";
+import EscalationPolicies from "../pages/Escalation/EscalationPolicies";
 import StatusPage from "../pages/Public/StatusPage";
 import KioskDashboard from "../pages/Kiosk/KioskDashboard";
 import Layout from "../components/layout/Layout";
@@ -42,6 +43,7 @@ export default function AppRoutes() {
             <Route path="/analytics" element={<ListData />} />
             <Route path="/audit-log" element={<AuditLog />} />
             <Route path="/status-pages" element={<StatusPages />} />
+            <Route path="/escalation" element={<EscalationPolicies />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -113,6 +113,7 @@ Para habilitar o envio de e-mails, defina as variáveis de ambiente no `.env`:
 | Alert on DOWN | Notifica quando serviço vai DOWN |
 | Alert on DEGRADED | Notifica quando serviço fica DEGRADED |
 | Alert on recovery | Notifica quando serviço volta ao UP |
+| Weekly email report | Toda segunda-feira: resumo dos últimos 7 dias com uptime %, incidentes e violações de SLA, enviado para o *Notification email* |
 
 ---
 

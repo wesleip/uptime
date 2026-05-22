@@ -8,6 +8,7 @@ import time
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
 from urllib.parse import urlparse
@@ -26,6 +27,7 @@ from uptime_api.database.models import (
     CheckORM,
     EscalationPolicyORM,
     EventORM,
+    IncidentORM,
     MaintenanceWindowORM,
     ServiceORM,
     SettingsORM,
@@ -96,6 +98,7 @@ class SettingsSnapshot:
     enable_anomaly_detection: bool = False
     global_blackout: bool = False
     notify_email: str = ""
+    weekly_report_enabled: bool = False
 
 
 # =========================================================
@@ -946,6 +949,7 @@ async def _tick():
             enable_anomaly_detection=bool(settings_orm.enable_anomaly_detection),
             global_blackout=bool(settings_orm.global_blackout),
             notify_email=settings_orm.notify_email or "",
+            weekly_report_enabled=bool(settings_orm.weekly_report_enabled),
         )
 
         snapshots = [
@@ -1366,9 +1370,162 @@ async def _run_escalation_check():
         await session.commit()
 
 
+# =========================================================
+# WEEKLY REPORT
+# =========================================================
+def _weekly_report_html(
+    report_date: str,
+    services: list,
+    check_stats: dict,
+    incident_counts: dict,
+) -> str:
+    rows = []
+    for s in services:
+        if s.paused:
+            continue
+        stats = check_stats.get(s.id)
+        if stats:
+            total, down_c, degraded_c = stats
+            uptime = round(((total - down_c - degraded_c) / total) * 100, 2) if total else 100.0
+        else:
+            uptime = 100.0
+
+        sla = s.sla_target or 0.0
+        violation = sla > 0 and uptime < sla
+        incidents = incident_counts.get(s.id, 0)
+
+        color = "#16a34a" if uptime >= 99 else ("#d97706" if uptime >= 95 else "#dc2626")
+        flag = " ⚠" if violation else ""
+        rows.append(
+            f"<tr>"
+            f'<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">{s.name}{flag}</td>'
+            f'<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;color:{color};font-weight:600;">{uptime:.2f}%</td>'
+            f'<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">{sla:.1f}%</td>'
+            f'<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">{incidents}</td>'
+            f"</tr>"
+        )
+
+    table = (
+        '<table style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:14px;">'
+        '<thead><tr style="background:#f3f4f6;">'
+        '<th style="padding:8px 10px;text-align:left;">Service</th>'
+        '<th style="padding:8px 10px;text-align:left;">Uptime (7d)</th>'
+        '<th style="padding:8px 10px;text-align:left;">SLA Target</th>'
+        '<th style="padding:8px 10px;text-align:left;">Incidents</th>'
+        "</tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody>"
+        "</table>"
+    ) if rows else "<p>No active services to report.</p>"
+
+    violations = [
+        s.name for s in services
+        if not s.paused and s.sla_target and s.sla_target > 0
+        and check_stats.get(s.id) is not None
+        and (lambda st: round(((st[0] - st[1] - st[2]) / st[0]) * 100, 2) if st[0] else 100.0)(check_stats[s.id]) < s.sla_target
+    ]
+    violation_block = (
+        '<p style="color:#dc2626;font-weight:600;">SLA violations: '
+        + ", ".join(violations)
+        + "</p>"
+        if violations else '<p style="color:#16a34a;">No SLA violations this week.</p>'
+    )
+
+    return f"""<!DOCTYPE html>
+<html>
+<body style="font-family:sans-serif;max-width:700px;margin:0 auto;padding:20px;color:#111827;">
+  <h2 style="margin-bottom:4px;">Weekly Uptime Report</h2>
+  <p style="color:#6b7280;margin-top:0;">Period ending {report_date} — last 7 days</p>
+  {violation_block}
+  {table}
+  <p style="color:#9ca3af;font-size:12px;margin-top:20px;">
+    Generated automatically by Uptime Monitor.
+  </p>
+</body>
+</html>"""
+
+
+def _send_weekly_report_sync(to: str, html: str, subject: str) -> None:
+    host = os.getenv("SMTP_HOST", "")
+    port = int(os.getenv("SMTP_PORT", "587"))
+    user = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASS", "")
+    from_addr = os.getenv("SMTP_FROM", user) or user
+
+    if not host or not to:
+        return
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to
+    msg.attach(MIMEText(html, "html", "utf-8"))
+
+    with smtplib.SMTP(host, port, timeout=10) as server:
+        server.ehlo()
+        server.starttls()
+        if user and password:
+            server.login(user, password)
+        server.sendmail(from_addr, [to], msg.as_string())
+
+
+async def _send_weekly_report() -> None:
+    from sqlalchemy import case as sa_case, func
+
+    async with AsyncSessionLocal() as session:
+        settings_q = await session.execute(select(SettingsORM).where(SettingsORM.id == 1))
+        settings_orm = settings_q.scalar_one_or_none()
+        if not settings_orm:
+            return
+        if not settings_orm.weekly_report_enabled:
+            return
+        to_addr = settings_orm.notify_email or ""
+        if not to_addr:
+            print("[weekly-report] weekly_report_enabled but notify_email is empty — skipping")
+            return
+
+        since = datetime.now(timezone.utc) - timedelta(days=7)
+
+        services_q = await session.execute(select(ServiceORM))
+        services = services_q.scalars().all()
+
+        agg_q = await session.execute(
+            select(
+                CheckORM.service_id,
+                func.count().label("total"),
+                func.count(sa_case((CheckORM.status == "DOWN", 1))).label("down_c"),
+                func.count(sa_case((CheckORM.status == "DEGRADED", 1))).label("degraded_c"),
+            )
+            .where(CheckORM.timestamp >= since)
+            .group_by(CheckORM.service_id)
+        )
+        check_stats: dict = {row.service_id: (row.total, row.down_c, row.degraded_c) for row in agg_q}
+
+        inc_q = await session.execute(
+            select(
+                IncidentORM.service_id,
+                func.count().label("cnt"),
+            )
+            .where(IncidentORM.created_at >= since)
+            .group_by(IncidentORM.service_id)
+        )
+        incident_counts: dict = {row.service_id: row.cnt for row in inc_q}
+
+    report_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    subject = f"Weekly Uptime Report — {report_date}"
+    html = _weekly_report_html(report_date, services, check_stats, incident_counts)
+
+    try:
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, _send_weekly_report_sync, to_addr, html, subject)
+        print(f"[weekly-report] Sent to {to_addr}")
+    except Exception as exc:
+        print(f"[weekly-report] Send error: {exc}")
+
+
 async def monitor_loop():
     last_purge: Optional[datetime] = None
     last_recurrence: Optional[datetime] = None
+    last_weekly_report: Optional[datetime] = None
     while True:
         try:
             await _tick()
@@ -1395,5 +1552,16 @@ async def monitor_loop():
             except Exception as e:
                 print(f"[monitor] Purge error: {e}")
             last_purge = now
+
+        # Weekly report: send on Mondays, no more than once every 6 days
+        is_monday = now.weekday() == 0
+        six_days = 6 * 86400
+        report_due = last_weekly_report is None or (now - last_weekly_report).total_seconds() >= six_days
+        if is_monday and report_due:
+            try:
+                await _send_weekly_report()
+            except Exception as e:
+                print(f"[monitor] Weekly report error: {e}")
+            last_weekly_report = now
 
         await asyncio.sleep(1)

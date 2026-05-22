@@ -197,7 +197,7 @@ Canais aceitos: `slack`, `discord`, `teams`, `telegram`, `email`, `webhook`. `ta
 | Método | Endpoint | Auth | Descrição |
 |--------|----------|------|-----------|
 | GET | `/api/v1/settings/` | user | Ler configurações globais |
-| PUT | `/api/v1/settings/` | admin | Atualizar configurações globais |
+| PUT | `/api/v1/settings/` | admin | Atualizar configurações globais (inclui `weekly_report_enabled`) |
 | DELETE | `/api/v1/settings/history` | admin | Limpar histórico de checks |
 
 ---

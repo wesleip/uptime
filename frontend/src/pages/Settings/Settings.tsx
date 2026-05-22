@@ -27,6 +27,7 @@ interface SettingsData {
   telegram_chat_id: string;
   pagerduty_key: string;
   opsgenie_key: string;
+  weekly_report_enabled: boolean;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -589,6 +590,12 @@ export default function Settings() {
             description="Notify when a service returns to UP"
             checked={form.notify_recovery}
             onChange={(v) => set("notify_recovery", v)}
+          />
+          <Toggle
+            label="Weekly email report"
+            description="Every Monday: 7-day summary with uptime %, incidents, and SLA violations sent to the notification email"
+            checked={form.weekly_report_enabled}
+            onChange={(v) => set("weekly_report_enabled", v)}
           />
         </div>
 

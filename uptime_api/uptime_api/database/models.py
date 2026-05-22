@@ -205,6 +205,7 @@ class SettingsORM(Base):
     telegram_chat_id: Mapped[str] = mapped_column(String(128), default="")
     pagerduty_key: Mapped[str] = mapped_column(String(512), default="")
     opsgenie_key: Mapped[str] = mapped_column(String(512), default="")
+    weekly_report_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class IncidentORM(Base):

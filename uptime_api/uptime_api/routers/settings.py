@@ -44,6 +44,7 @@ class SettingsPayload(BaseModel):
     telegram_chat_id: str = ""
     pagerduty_key: str = ""
     opsgenie_key: str = ""
+    weekly_report_enabled: bool = False
 
     @field_validator("webhook_url", "slack_webhook_url", "discord_webhook_url", "teams_webhook_url", mode="before")
     @classmethod
@@ -115,6 +116,7 @@ async def get_settings(
         "telegram_chat_id": s.telegram_chat_id or "",
         "pagerduty_key": s.pagerduty_key or "",
         "opsgenie_key": s.opsgenie_key or "",
+        "weekly_report_enabled": bool(s.weekly_report_enabled),
     }
 
 
@@ -151,6 +153,7 @@ async def update_settings(
     s.telegram_chat_id = payload.telegram_chat_id
     s.pagerduty_key = payload.pagerduty_key
     s.opsgenie_key = payload.opsgenie_key
+    s.weekly_report_enabled = payload.weekly_report_enabled
     await db.commit()
     return {"message": "Settings updated"}
 

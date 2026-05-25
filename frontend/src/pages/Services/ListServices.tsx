@@ -15,6 +15,9 @@ import {
   IconSettings,
   IconFolders,
   IconUpload,
+  IconChevronLeft,
+  IconChevronRight,
+  IconServer,
 } from "@tabler/icons-react";
 import { useFavorites } from "../../hooks/useFavorites";
 import toast from "react-hot-toast";
@@ -369,7 +372,10 @@ export default function ListServices() {
                 onClick={() => setActiveGroupId(activeGroupId === g.id ? null : g.id)}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors ${activeGroupId === g.id ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
               >
-                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${activeGroupId === g.id ? "bg-white" : "bg-white dark:bg-[#EC6608]"}`} />
+                <span
+                  className="w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: activeGroupId === g.id ? "white" : groupColor(g.id) }}
+                />
                 {g.name}
               </button>
             ))}
@@ -449,14 +455,39 @@ export default function ListServices() {
 
       {/* CONTENT */}
       {loading ? (
-        <div className="text-center text-secondary-light py-12">Loading services...</div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="rounded-2xl border border-neutral-medium bg-surface p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="skeleton h-4 w-32" />
+                <div className="skeleton h-2.5 w-2.5 rounded-full" />
+              </div>
+              <div className="skeleton h-5 w-20 rounded-full" />
+              <div className="space-y-1.5">
+                <div className="skeleton h-3 w-full" />
+                <div className="skeleton h-3 w-3/4" />
+                <div className="skeleton h-3 w-1/2" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center text-secondary-light py-12">
-          {search
-            ? `No services matching "${search}"`
-            : activeTag
-            ? `No services tagged "${activeTag}"`
-            : "No services found"}
+        <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+          <div className="p-4 rounded-2xl bg-neutral-light">
+            <IconServer size={32} className="text-secondary-light" stroke={1.5} />
+          </div>
+          <p className="text-base font-medium text-secondary">
+            {search ? `No results for "${search}"` : activeTag ? `No services tagged "${activeTag}"` : "No services found"}
+          </p>
+          <p className="text-sm text-secondary-light">Try adjusting your search or filters.</p>
+          {(search || activeTag || activeGroupId) && (
+            <button
+              onClick={() => { setSearch(""); setActiveTag(null); setActiveGroupId(null); }}
+              className="px-4 py-2 rounded-lg border border-neutral-medium bg-surface text-secondary text-sm hover:bg-surface-hover transition-colors"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -486,19 +517,20 @@ export default function ListServices() {
 
       {/* PAGINATION */}
       {!loading && totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-1.5">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={currentPage === 1}
-            className="px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-40 transition-colors"
+            className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-30 transition-colors"
           >
-            Previous
+            <IconChevronLeft size={14} stroke={2} />
+            Prev
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
             <button
               key={p}
               onClick={() => setPage(p)}
-              className={`w-8 h-8 text-sm rounded-lg transition-colors ${p === currentPage ? "bg-primary text-white" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
+              className={`w-8 h-8 text-sm rounded-lg transition-colors font-medium ${p === currentPage ? "bg-primary text-white shadow-sm" : "bg-neutral-light text-secondary hover:bg-neutral-medium"}`}
             >
               {p}
             </button>
@@ -506,9 +538,10 @@ export default function ListServices() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage === totalPages}
-            className="px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-40 transition-colors"
+            className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium disabled:opacity-30 transition-colors"
           >
             Next
+            <IconChevronRight size={14} stroke={2} />
           </button>
         </div>
       )}

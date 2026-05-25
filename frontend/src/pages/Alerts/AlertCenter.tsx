@@ -232,7 +232,16 @@ function AlertHistory() {
       {/* Table */}
       <div className="rounded-xl border border-neutral-medium overflow-hidden bg-surface">
         {loading ? (
-          <div className="flex items-center justify-center h-32 text-secondary-light text-sm">Loading...</div>
+          <div className="divide-y divide-neutral-medium">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <div className="skeleton h-4 w-32" />
+                <div className="skeleton h-4 w-16" />
+                <div className="skeleton h-5 w-20 rounded-full" />
+                <div className="skeleton h-4 w-16 ml-auto" />
+              </div>
+            ))}
+          </div>
         ) : alerts.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 gap-2 text-secondary-light">
             <IconBell size={24} className="opacity-40" />

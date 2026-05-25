@@ -6,12 +6,12 @@ import { CONFIGS } from "../../utils/notify";
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const s = Math.floor(diff / 1000);
-  if (s < 60) return "agora";
+  if (s < 60) return "just now";
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m atrás`;
+  if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h atrás`;
-  return `${Math.floor(h / 24)}d atrás`;
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
 }
 
 interface Props {
@@ -56,7 +56,7 @@ export default function NotificationPanel({ open, onClose }: Props) {
         {/* HEADER */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-medium shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-secondary">Notificações</span>
+            <span className="text-sm font-semibold text-secondary">Notifications</span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-primary text-white leading-none">
                 {unreadCount}
@@ -67,7 +67,7 @@ export default function NotificationPanel({ open, onClose }: Props) {
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
-                title="Marcar todas como lida"
+                title="Mark all as read"
                 className="p-1.5 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors"
               >
                 <IconChecks className="w-4 h-4" stroke={1.5} />
@@ -87,7 +87,7 @@ export default function NotificationPanel({ open, onClose }: Props) {
           {notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-2 text-secondary-light">
               <IconBell className="w-8 h-8 opacity-30" stroke={1} />
-              <p className="text-sm">Sem notificações</p>
+              <p className="text-sm">No notifications</p>
             </div>
           ) : (
             <ul>
@@ -156,7 +156,7 @@ export default function NotificationPanel({ open, onClose }: Props) {
           <div className="flex items-center justify-between px-4 py-2.5 border-t border-neutral-medium shrink-0">
             {selectMode ? (
               <>
-                <span className="text-xs text-secondary-light">{selected.size} selecionada(s)</span>
+                <span className="text-xs text-secondary-light">{selected.size} selected</span>
                 <div className="flex gap-2">
                   <button
                     onClick={() => {
@@ -165,14 +165,14 @@ export default function NotificationPanel({ open, onClose }: Props) {
                     }}
                     className="px-3 py-1 text-xs rounded-lg bg-neutral-light text-secondary hover:bg-neutral-medium transition-colors"
                   >
-                    Cancelar
+                    Cancel
                   </button>
                   <button
                     onClick={handleRemoveSelected}
                     disabled={selected.size === 0}
                     className="px-3 py-1 text-xs rounded-lg bg-error/10 text-error hover:bg-error/20 disabled:opacity-40 transition-colors"
                   >
-                    Remover
+                    Remove
                   </button>
                 </div>
               </>
@@ -182,13 +182,13 @@ export default function NotificationPanel({ open, onClose }: Props) {
                   onClick={() => setSelectMode(true)}
                   className="text-xs text-secondary-light hover:text-secondary transition-colors"
                 >
-                  Selecionar
+                  Select
                 </button>
                 <button
                   onClick={removeAll}
                   className="px-3 py-1 text-xs rounded-lg bg-neutral-light text-secondary-light hover:bg-error/10 hover:text-error transition-colors"
                 >
-                  Limpar tudo
+                  Clear all
                 </button>
               </>
             )}

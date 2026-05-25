@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { IconCheck, IconStar, IconStarFilled } from "@tabler/icons-react";
+import { IconCheck, IconStar, IconStarFilled, IconLink, IconClock, IconActivity } from "@tabler/icons-react";
 import { groupColor } from "../../utils/groupColor";
 
 type ServiceStatus = "UP" | "DOWN" | "DEGRADED" | "PAUSED" | "MAINTENANCE";
@@ -117,7 +117,7 @@ export default function ServiceCard({
   return (
     <div
       onClick={() => navigate(`/service-details/${service.id}`)}
-      className={`group relative rounded-2xl p-5 bg-surface border shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1
+      className={`group relative flex flex-col rounded-2xl p-5 bg-surface border shadow-sm cursor-pointer transition-all duration-300 hover:shadow-md hover:-translate-y-1
         ${selected ? "border-primary ring-2 ring-primary/25" : priorityCfg ? priorityCfg.border : "border-neutral-medium"}`}
     >
       <div className="flex items-center justify-between mb-3 gap-2">
@@ -199,17 +199,25 @@ export default function ServiceCard({
         </div>
       )}
 
-      <div className="text-xs text-secondary-light space-y-1">
-        <p>
-          <span className="text-secondary block">Endpoint</span>
-          <span className="break-all">{service.url || "—"}</span>
-        </p>
-        <p>Latency: {latency}</p>
-        <p>Last check: {lastCheck}</p>
+      <div className="space-y-1.5 mt-auto">
+        <div className="flex items-start gap-1.5">
+          <IconLink size={11} className="text-secondary-light flex-shrink-0 mt-0.5" stroke={1.5} />
+          <span className="text-xs text-secondary-light break-all leading-snug">{service.url || "—"}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1 text-xs text-secondary-light">
+            <IconActivity size={11} stroke={1.5} />
+            {latency}
+          </span>
+          <span className="flex items-center gap-1 text-xs text-secondary-light">
+            <IconClock size={11} stroke={1.5} />
+            {lastCheck}
+          </span>
+        </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-primary/8 to-transparent rounded-b-2xl flex items-end justify-end px-4 pb-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none">
-        <span className="text-xs text-primary font-medium">View details →</span>
+      <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-primary/10 to-transparent rounded-b-2xl flex items-end justify-end px-4 pb-2 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none">
+        <span className="text-xs text-primary font-semibold">View details →</span>
       </div>
     </div>
   );

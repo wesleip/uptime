@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import {
+  IconLock,
+  IconRss,
+  IconChevronDown,
+  IconChevronUp,
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconServer,
+} from "@tabler/icons-react";
 import api from "../../services/api";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -124,11 +133,11 @@ function barColor(uptime: number | null): string {
 // ── Status metadata ───────────────────────────────────────────────────────────
 
 const STATUS_META: Record<string, { label: string; dot: string; badge: string }> = {
-  UP:          { label: "Operational",  dot: "bg-success animate-pulse", badge: "bg-success/10 text-success" },
-  DOWN:        { label: "Outage",       dot: "bg-error",                 badge: "bg-error/10 text-error" },
-  DEGRADED:    { label: "Degraded",     dot: "bg-warning animate-pulse", badge: "bg-warning/10 text-warning" },
-  PAUSED:      { label: "Paused",       dot: "bg-neutral-medium",        badge: "bg-neutral-light text-secondary-light" },
-  MAINTENANCE: { label: "Maintenance",  dot: "bg-blue-400",              badge: "bg-blue-500/15 text-blue-500" },
+  UP:          { label: "Operational",  dot: "bg-success animate-pulse",                         badge: "bg-success/10 text-success" },
+  DOWN:        { label: "Outage",       dot: "bg-error",                                         badge: "bg-error/10 text-error" },
+  DEGRADED:    { label: "Degraded",     dot: "bg-warning animate-pulse [animation-duration:2s]", badge: "bg-warning/10 text-warning" },
+  PAUSED:      { label: "Paused",       dot: "bg-neutral-medium",                                badge: "bg-neutral-light text-secondary-light" },
+  MAINTENANCE: { label: "Maintenance",  dot: "bg-blue-400",                                      badge: "bg-blue-500/15 text-blue-500" },
 };
 
 // ── UptimeBars ────────────────────────────────────────────────────────────────
@@ -163,15 +172,13 @@ function UptimeBars({ history }: { history: (number | null)[] }) {
 
       {tooltip !== null && (
         <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2"
+          className="fixed z-50 pointer-events-none"
           style={{ left: tooltip.x, top: tooltip.y - 8, transform: "translate(-50%, -100%)" }}
         >
-          <div className="px-2.5 py-1.5 bg-surface border border-neutral-medium rounded-lg text-xs shadow-lg">
+          <div className="px-2.5 py-1.5 bg-surface border border-neutral-medium rounded-lg text-xs shadow-lg whitespace-nowrap">
             <p className="font-medium text-secondary">{dates[tooltip.idx]}</p>
             <p className="text-secondary-light">
-              {history[tooltip.idx] !== null
-                ? `${history[tooltip.idx]}% uptime`
-                : "No data"}
+              {history[tooltip.idx] !== null ? `${history[tooltip.idx]}% uptime` : "No data"}
             </p>
           </div>
         </div>
@@ -180,18 +187,18 @@ function UptimeBars({ history }: { history: (number | null)[] }) {
   );
 }
 
-// ── IncidentCard ──────────────────────────────────────────────────────────────
+// ── IncidentCard (active) ─────────────────────────────────────────────────────
 
 const INCIDENT_STATUS_BADGE: Record<string, string> = {
-  INVESTIGATING: "bg-error/10 text-error",
-  IDENTIFIED:    "bg-warning/10 text-warning",
-  MONITORING:    "bg-blue-500/10 text-blue-500",
-  RESOLVED:      "bg-success/10 text-success",
+  INVESTIGATING: "bg-error/10 text-error border border-error/20",
+  IDENTIFIED:    "bg-warning/10 text-warning border border-warning/20",
+  MONITORING:    "bg-blue-500/10 text-blue-500 border border-blue-500/20",
+  RESOLVED:      "bg-success/10 text-success border border-success/20",
 };
 
 function IncidentCard({ incident }: { incident: Incident }) {
   const [expanded, setExpanded] = useState(false);
-  const badgeCls = INCIDENT_STATUS_BADGE[incident.status] ?? "bg-neutral-light text-secondary-light";
+  const badgeCls = INCIDENT_STATUS_BADGE[incident.status] ?? "bg-neutral-light text-secondary-light border border-neutral-medium";
 
   return (
     <div className="bg-error/5 border border-error/20 rounded-xl p-4">
@@ -209,9 +216,13 @@ function IncidentCard({ incident }: { incident: Incident }) {
         {incident.updates.length > 0 && (
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="flex-shrink-0 text-xs text-secondary-light hover:text-secondary transition-colors"
+            className="flex-shrink-0 flex items-center gap-1 text-xs text-secondary-light hover:text-secondary transition-colors"
           >
-            {expanded ? "Hide" : `${incident.updates.length} update${incident.updates.length !== 1 ? "s" : ""}`}
+            {expanded ? (
+              <>Hide <IconChevronUp size={12} stroke={2} /></>
+            ) : (
+              <>{incident.updates.length} update{incident.updates.length !== 1 ? "s" : ""} <IconChevronDown size={12} stroke={2} /></>
+            )}
           </button>
         )}
       </div>
@@ -220,9 +231,7 @@ function IncidentCard({ incident }: { incident: Incident }) {
         <div className="mt-3 pt-3 border-t border-error/15 space-y-3">
           {[...incident.updates].reverse().map((u, i) => (
             <div key={i}>
-              <p className="text-[10px] text-secondary-light">
-                {new Date(updateTimestamp(u)).toUTCString()}
-              </p>
+              <p className="text-[10px] text-secondary-light">{new Date(updateTimestamp(u)).toUTCString()}</p>
               <p className="text-xs text-secondary mt-0.5">{u.message}</p>
             </div>
           ))}
@@ -239,7 +248,6 @@ function ServiceRow({ svc }: { svc: ServiceStatus }) {
 
   return (
     <div className="px-5 py-4 border-b border-neutral-medium last:border-b-0">
-      {/* Name + status */}
       <div className="flex items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className={`w-2 h-2 rounded-full flex-shrink-0 ${meta.dot}`} />
@@ -269,16 +277,12 @@ function ServiceRow({ svc }: { svc: ServiceStatus }) {
         </div>
       </div>
 
-      {/* 90-day uptime bars */}
       <UptimeBars history={svc.uptime_history} />
 
-      {/* Stats row */}
       <div className="flex items-center justify-between mt-1.5">
         <span className="text-[10px] text-secondary-light">90 days ago</span>
         <span className="text-[10px] text-secondary-light">
-          {svc.overall_uptime !== null
-            ? `${svc.overall_uptime}% uptime`
-            : "No data"}
+          {svc.overall_uptime !== null ? `${svc.overall_uptime}% uptime` : "No data"}
           {svc.lastCheck ? ` · ${timeAgo(svc.lastCheck)}` : ""}
         </span>
       </div>
@@ -293,35 +297,42 @@ function systemSummary(services: ServiceStatus[], brandColor?: string | null) {
   const anyDown = services.some((s) => s.status === "DOWN");
   const anyDegraded = services.some((s) => s.status === "DEGRADED");
   if (anyDown)
-    return { label: "Partial Outage", cls: "bg-error/10 text-error border-error/20", dot: "bg-error", style: undefined };
+    return { label: "Partial Outage", cls: "bg-error/10 text-error border-error/20", dot: "bg-error", style: undefined, dotStyle: undefined };
   if (anyDegraded)
-    return { label: "Degraded Performance", cls: "bg-warning/10 text-warning border-warning/20", dot: "bg-warning", style: undefined };
+    return { label: "Degraded Performance", cls: "bg-warning/10 text-warning border-warning/20", dot: "bg-warning", style: undefined, dotStyle: undefined };
   if (brandColor)
-    return { label: "All Systems Operational", cls: "border", dot: "", style: { backgroundColor: `${brandColor}15`, color: brandColor, borderColor: `${brandColor}40` }, dotStyle: { backgroundColor: brandColor } };
-  return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse", style: undefined };
+    return {
+      label: "All Systems Operational",
+      cls: "border",
+      dot: "",
+      style: { backgroundColor: `${brandColor}15`, color: brandColor, borderColor: `${brandColor}40` } as React.CSSProperties,
+      dotStyle: { backgroundColor: brandColor } as React.CSSProperties,
+    };
+  return { label: "All Systems Operational", cls: "bg-success/10 text-success border-success/20", dot: "bg-success animate-pulse", style: undefined, dotStyle: undefined };
 }
 
 // ── PastIncidentRow ───────────────────────────────────────────────────────────
 
 function PastIncidentRow({ incident }: { incident: PastIncident }) {
   const [expanded, setExpanded] = useState(false);
+  const hasUpdates = incident.updates.length > 0;
 
   return (
     <div className="border-b border-neutral-medium last:border-b-0">
       <div
-        className="px-4 py-3 flex items-start justify-between gap-3 cursor-pointer hover:bg-neutral-light/40 transition-colors"
-        onClick={() => incident.updates.length > 0 && setExpanded((v) => !v)}
+        className={`px-4 py-3 flex items-start justify-between gap-3 transition-colors ${
+          hasUpdates ? "cursor-pointer hover:bg-neutral-light/40" : ""
+        }`}
+        onClick={() => hasUpdates && setExpanded((v) => !v)}
       >
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
-          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-success flex-shrink-0" />
+          <IconCircleCheck size={14} className="text-success flex-shrink-0 mt-0.5" stroke={1.5} />
           <div className="min-w-0">
             <p className="text-sm font-medium text-secondary truncate">{incident.title}</p>
             <div className="flex items-center gap-2 flex-wrap mt-0.5">
               <span className="text-xs text-secondary-light">{incident.service_name}</span>
               {incident.duration_min !== null && (
-                <span className="text-xs text-secondary-light">
-                  · lasted {fmtDuration(incident.duration_min)}
-                </span>
+                <span className="text-xs text-secondary-light">· lasted {fmtDuration(incident.duration_min)}</span>
               )}
               <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-success/10 text-success">
                 RESOLVED
@@ -335,13 +346,15 @@ function PastIncidentRow({ incident }: { incident: PastIncident }) {
               hour: "2-digit", minute: "2-digit", timeZoneName: "short",
             })}
           </span>
-          {incident.updates.length > 0 && (
-            <span className="text-secondary-light text-xs">{expanded ? "▲" : "▼"}</span>
+          {hasUpdates && (
+            expanded
+              ? <IconChevronUp size={13} className="text-secondary-light" stroke={2} />
+              : <IconChevronDown size={13} className="text-secondary-light" stroke={2} />
           )}
         </div>
       </div>
 
-      {expanded && incident.updates.length > 0 && (
+      {expanded && hasUpdates && (
         <div className="px-4 pb-3 pt-0 border-t border-neutral-medium space-y-2 bg-neutral-light/30">
           {[...incident.updates].reverse().map((u, i) => (
             <div key={i} className="text-xs pt-2">
@@ -388,14 +401,9 @@ function IncidentHistorySection({ incidents }: { incidents: PastIncident[] }) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
       const dateStr = d.toISOString().split("T")[0];
-      result.push({
-        dateStr,
-        label: formatDayLabel(dateStr),
-        incidents: byDate.get(dateStr) ?? [],
-      });
+      result.push({ dateStr, label: formatDayLabel(dateStr), incidents: byDate.get(dateStr) ?? [] });
     }
 
-    // Append older incidents not in the 14-day window
     const coveredDates = new Set(result.map((r) => r.dateStr));
     const older: PastIncident[] = incidents.filter(
       (inc) => !coveredDates.has(inc.resolved_at.split("T")[0])
@@ -423,12 +431,10 @@ function IncidentHistorySection({ incidents }: { incidents: PastIncident[] }) {
         <div key={dateStr}>
           <p className="text-xs font-semibold text-secondary-light mb-1.5 px-0.5">{label}</p>
           {dayIncs.length === 0 ? (
-            <p className="text-xs text-secondary-light/60 px-1">No incidents reported.</p>
+            <p className="text-xs text-secondary-light/50 px-1">No incidents reported.</p>
           ) : (
             <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
-              {dayIncs.map((inc) => (
-                <PastIncidentRow key={inc.id} incident={inc} />
-              ))}
+              {dayIncs.map((inc) => <PastIncidentRow key={inc.id} incident={inc} />)}
             </div>
           )}
         </div>
@@ -441,15 +447,15 @@ function IncidentHistorySection({ incidents }: { incidents: PastIncident[] }) {
 
 function UptimeLegend() {
   return (
-    <div className="flex items-center gap-3 flex-wrap">
+    <div className="flex items-center gap-3 flex-wrap justify-center">
       {[
-        { color: "bg-success",    label: "100%" },
-        { color: "bg-success/60", label: "≥ 95%" },
-        { color: "bg-warning",    label: "≥ 80%" },
-        { color: "bg-error",      label: "< 80%" },
-        { color: "bg-neutral-medium/40", label: "No data" },
+        { color: "bg-success",          label: "100%" },
+        { color: "bg-success/60",       label: "≥ 95%" },
+        { color: "bg-warning",          label: "≥ 80%" },
+        { color: "bg-error",            label: "< 80%" },
+        { color: "bg-neutral-medium/40",label: "No data" },
       ].map(({ color, label }) => (
-        <div key={label} className="flex items-center gap-1">
+        <div key={label} className="flex items-center gap-1.5">
           <span className={`w-3 h-3 rounded-[2px] ${color}`} />
           <span className="text-[10px] text-secondary-light">{label}</span>
         </div>
@@ -475,11 +481,7 @@ function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
       const dateStr = d.toISOString().split("T")[0];
-      result.push({
-        dateStr,
-        label: formatDayLabel(dateStr),
-        items: byDate.get(dateStr) ?? [],
-      });
+      result.push({ dateStr, label: formatDayLabel(dateStr), items: byDate.get(dateStr) ?? [] });
     }
     return result;
   }, [items]);
@@ -490,7 +492,7 @@ function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
         <div key={dateStr}>
           <p className="text-xs font-semibold text-secondary-light mb-1.5 px-0.5">{label}</p>
           {dayItems.length === 0 ? (
-            <p className="text-xs text-secondary-light/60 px-1">No maintenance.</p>
+            <p className="text-xs text-secondary-light/50 px-1">No maintenance.</p>
           ) : (
             <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
               {dayItems.map((w) => (
@@ -502,16 +504,12 @@ function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
                         <p className="text-sm font-medium text-secondary truncate">{w.title}</p>
                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
                           <span className="text-xs text-secondary-light">{w.service_name}</span>
-                          <span className="text-xs text-secondary-light">
-                            · lasted {fmtDuration(w.duration_min)}
-                          </span>
+                          <span className="text-xs text-secondary-light">· lasted {fmtDuration(w.duration_min)}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-500/10 text-blue-400">
                             COMPLETED
                           </span>
                         </div>
-                        {w.reason && (
-                          <p className="text-xs text-secondary-light/70 mt-1">{w.reason}</p>
-                        )}
+                        {w.reason && <p className="text-xs text-secondary-light/70 mt-1">{w.reason}</p>}
                       </div>
                     </div>
                     <span className="text-xs text-secondary-light whitespace-nowrap flex-shrink-0">
@@ -530,6 +528,96 @@ function PastMaintenanceSection({ items }: { items: PastMaintenance[] }) {
   );
 }
 
+// ── SubscribeForm ─────────────────────────────────────────────────────────────
+
+function SubscribeForm({ slug }: { slug: string }) {
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [message, setMessage] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setState("loading");
+    try {
+      await api.post(`/api/v1/public/status/${slug}/subscribe`, { email });
+      setState("success");
+      setMessage("Check your email to confirm your subscription.");
+      setEmail("");
+    } catch {
+      setState("error");
+      setMessage("Could not subscribe. Please try again later.");
+    }
+  }
+
+  return (
+    <div className="border border-neutral-medium rounded-xl p-5 text-center space-y-3 bg-surface">
+      <p className="text-sm font-semibold text-secondary">Get notified about incidents</p>
+      <p className="text-xs text-secondary-light">
+        Subscribe to receive email alerts when services on this page go down or recover.
+      </p>
+      {state === "success" ? (
+        <div className="flex items-center justify-center gap-2 text-sm text-success">
+          <IconCircleCheck size={15} stroke={1.5} />
+          {message}
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex gap-2 justify-center flex-wrap">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="your@email.com"
+            required
+            className="border border-neutral-medium rounded-lg px-3 py-2 text-sm bg-neutral-light text-secondary placeholder:text-secondary-light w-56 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/30 transition"
+          />
+          <button
+            type="submit"
+            disabled={state === "loading"}
+            className="px-4 py-2 rounded-lg text-sm bg-primary hover:bg-primary-dark text-white disabled:opacity-50 transition-colors"
+          >
+            {state === "loading" ? "…" : "Subscribe"}
+          </button>
+        </form>
+      )}
+      {state === "error" && (
+        <p className="text-xs text-error">{message}</p>
+      )}
+    </div>
+  );
+}
+
+// ── Skeleton ──────────────────────────────────────────────────────────────────
+
+function LoadingSkeleton() {
+  return (
+    <div className="min-h-screen bg-background px-4 py-12">
+      <div className="max-w-2xl mx-auto space-y-8">
+        <div className="text-center space-y-3">
+          <div className="skeleton h-8 w-48 mx-auto rounded-lg" />
+          <div className="skeleton h-4 w-72 mx-auto rounded" />
+          <div className="skeleton h-10 w-56 mx-auto rounded-full" />
+        </div>
+        <div className="bg-surface border border-neutral-medium rounded-xl overflow-hidden">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="px-5 py-4 border-b border-neutral-medium last:border-b-0 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="skeleton h-4 w-40 rounded" />
+                <div className="skeleton h-5 w-24 rounded-full" />
+              </div>
+              <div className="skeleton h-5 w-full rounded-[2px]" />
+              <div className="flex justify-between">
+                <div className="skeleton h-3 w-16 rounded" />
+                <div className="skeleton h-3 w-24 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function StatusPage() {
@@ -542,7 +630,6 @@ export default function StatusPage() {
   const [passwordError, setPasswordError] = useState(false);
   const [submittedPassword, setSubmittedPassword] = useState<string | null>(null);
 
-  // When no slug param is present, resolve by the current hostname (custom domain mode)
   const baseUrl = slug
     ? `/api/v1/public/status/${slug}`
     : `/api/v1/public/by-domain/${window.location.hostname}`;
@@ -570,13 +657,9 @@ export default function StatusPage() {
     fetchData();
     const refreshId = setInterval(fetchData, 30_000);
     const tickId = setInterval(() => setTick((n) => n + 1), 15_000);
-    return () => {
-      clearInterval(refreshId);
-      clearInterval(tickId);
-    };
+    return () => { clearInterval(refreshId); clearInterval(tickId); };
   }, [apiUrl]);
 
-  // Group services by first tag (ungrouped → key "")
   const groups = useMemo(() => {
     if (!data) return [];
     const map = new Map<string, ServiceStatus[]>();
@@ -585,7 +668,6 @@ export default function StatusPage() {
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(svc);
     }
-    // Put tagged groups first, untagged last
     const tagged = Array.from(map.entries()).filter(([k]) => k !== "");
     const untagged = map.get("") ?? [];
     const result = tagged.map(([tag, svcs]) => ({ tag, services: svcs }));
@@ -596,24 +678,27 @@ export default function StatusPage() {
   const brand = data?.primary_color ?? null;
   const summary = useMemo(() => (data ? systemSummary(data.services, brand) : null), [data, brand]);
 
+  // ── Password gate ───────────────────────────────────────────────────────────
   if (passwordRequired || passwordError)
     return (
       <div className="min-h-screen flex items-center justify-center bg-background px-4">
-        <div className="w-full max-w-sm bg-surface border border-neutral-medium rounded-xl p-8 space-y-5">
-          <div className="text-center space-y-1">
-            <p className="text-2xl">🔒</p>
+        <div className="w-full max-w-sm bg-surface border border-neutral-medium rounded-2xl shadow-lg p-8 space-y-5">
+          <div className="text-center space-y-2">
+            <div className="flex justify-center mb-1">
+              <div className="p-3 rounded-2xl bg-neutral-light">
+                <IconLock size={24} className="text-secondary-light" stroke={1.5} />
+              </div>
+            </div>
             <h1 className="text-base font-semibold text-secondary">Password required</h1>
             <p className="text-xs text-secondary-light">This status page is protected.</p>
           </div>
           {passwordError && (
-            <p className="text-xs text-center text-error">Incorrect password. Please try again.</p>
+            <div className="rounded-lg bg-error/8 border border-error/20 px-3 py-2">
+              <p className="text-xs text-center text-error">Incorrect password. Please try again.</p>
+            </div>
           )}
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPasswordError(false);
-              setSubmittedPassword(password);
-            }}
+            onSubmit={(e) => { e.preventDefault(); setPasswordError(false); setSubmittedPassword(password); }}
             className="space-y-3"
           >
             <input
@@ -622,11 +707,11 @@ export default function StatusPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
               autoFocus
-              className="w-full p-2.5 text-sm rounded-md bg-neutral-light text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-1 focus:ring-primary/40"
+              className="w-full px-4 py-2.5 text-sm rounded-lg bg-neutral-light border border-transparent text-secondary placeholder:text-secondary-light focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/30 transition"
             />
             <button
               type="submit"
-              className="w-full py-2 text-sm rounded-md bg-primary text-white hover:bg-primary-dark transition-colors"
+              className="w-full py-2.5 text-sm rounded-lg bg-primary text-white hover:bg-primary-dark transition-colors font-medium"
             >
               Unlock
             </button>
@@ -635,19 +720,20 @@ export default function StatusPage() {
       </div>
     );
 
+  // ── Error ────────────────────────────────────────────────────────────────────
   if (error)
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <p className="text-secondary-light text-sm">Status page not found.</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background px-4">
+        <div className="p-4 rounded-2xl bg-neutral-light">
+          <IconAlertTriangle size={28} className="text-secondary-light" stroke={1.5} />
+        </div>
+        <p className="text-sm font-medium text-secondary">Status page not found</p>
+        <p className="text-xs text-secondary-light">The page you're looking for doesn't exist or has been removed.</p>
       </div>
     );
 
-  if (!data)
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <p className="text-secondary-light text-sm">Loading…</p>
-      </div>
-    );
+  // ── Loading ──────────────────────────────────────────────────────────────────
+  if (!data) return <LoadingSkeleton />;
 
   const hasMultipleGroups = groups.length > 1 || (groups.length === 1 && groups[0].tag !== "");
 
@@ -685,29 +771,24 @@ export default function StatusPage() {
               className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full text-sm font-medium border ${summary.cls}`}
               style={summary.style}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${summary.dot}`}
-                style={(summary as any).dotStyle}
-              />
+              <span className={`w-2 h-2 rounded-full ${summary.dot}`} style={summary.dotStyle} />
               {summary.label}
             </div>
           )}
-          <div>
-            <a
-              href={slug ? `/api/v1/public/status/${slug}/feed.xml` : "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 transition-colors"
-              title="Subscribe to Atom feed"
-            >
-              <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
-                <circle cx="3" cy="13" r="2"/>
-                <path d="M1 5.5A.5.5 0 0 1 1.5 5C8.404 5 14 10.596 14 17.5a.5.5 0 0 1-1 0C13 11.148 7.852 6 1.5 6a.5.5 0 0 1-.5-.5z" transform="scale(0.8) translate(0.5, -3)"/>
-                <path d="M1 2.5A.5.5 0 0 1 1.5 2C9.06 2 15 7.94 15 15.5a.5.5 0 0 1-1 0C14 8.492 8.508 3 1.5 3a.5.5 0 0 1-.5-.5z" transform="scale(0.75) translate(0.5, -3.5)"/>
-              </svg>
-              Subscribe
-            </a>
-          </div>
+          {slug && (
+            <div>
+              <a
+                href={`/api/v1/public/status/${slug}/feed.xml`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                title="Subscribe to Atom feed"
+              >
+                <IconRss size={12} stroke={2} />
+                Subscribe
+              </a>
+            </div>
+          )}
         </div>
 
         {/* ── Scheduled maintenance ──────────────────────────────── */}
@@ -743,9 +824,7 @@ export default function StatusPage() {
                     <p className="text-xs text-secondary-light">
                       {w.service_name} · {fmtDateTime(w.start_at)} → {fmtDateTime(w.end_at)}
                     </p>
-                    {w.reason && (
-                      <p className="text-xs text-secondary mt-1.5">{w.reason}</p>
-                    )}
+                    {w.reason && <p className="text-xs text-secondary mt-1.5">{w.reason}</p>}
                   </div>
                 </div>
               ))}
@@ -781,16 +860,20 @@ export default function StatusPage() {
               className="bg-surface rounded-xl overflow-hidden border"
               style={brand ? { borderColor: `${brand}30` } : undefined}
             >
-              {services.map((svc) => (
-                <ServiceRow key={svc.id} svc={svc} />
-              ))}
+              {!brand && <div className="border-neutral-medium" />}
+              {services.map((svc) => <ServiceRow key={svc.id} svc={svc} />)}
             </div>
           </div>
         ))}
 
         {data.services.length === 0 && (
-          <div className="bg-surface border border-neutral-medium rounded-xl px-5 py-10 text-center text-secondary-light text-sm">
-            No services configured.
+          <div className="bg-surface border border-neutral-medium rounded-xl px-5 py-12 text-center space-y-3">
+            <div className="flex justify-center">
+              <div className="p-3 rounded-2xl bg-neutral-light">
+                <IconServer size={24} className="text-secondary-light" stroke={1.5} />
+              </div>
+            </div>
+            <p className="text-sm text-secondary-light">No services configured.</p>
           </div>
         )}
 
@@ -816,69 +899,14 @@ export default function StatusPage() {
         {slug && <SubscribeForm slug={slug} />}
 
         {/* ── Legend + footer ─────────────────────────────────────── */}
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-3 pb-4">
           <UptimeLegend />
           <p className="text-xs text-secondary-light">
             Updated {timeAgo(data.generated_at)} · auto-refreshes every 30s
           </p>
         </div>
+
       </div>
-    </div>
-  );
-}
-
-// ── Subscription form ─────────────────────────────────────────────────────────
-
-function SubscribeForm({ slug }: { slug: string }) {
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [message, setMessage] = useState("");
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setState("loading");
-    try {
-      await api.post(`/api/v1/public/status/${slug}/subscribe`, { email });
-      setState("success");
-      setMessage("Check your email to confirm your subscription.");
-      setEmail("");
-    } catch {
-      setState("error");
-      setMessage("Could not subscribe. Please try again later.");
-    }
-  }
-
-  return (
-    <div className="border border-border rounded-lg p-4 text-center space-y-3">
-      <p className="text-sm font-medium text-primary">Get notified about incidents</p>
-      <p className="text-xs text-secondary-light">
-        Subscribe to receive email alerts when services on this page go down or recover.
-      </p>
-      {state === "success" ? (
-        <p className="text-sm text-green-600 dark:text-green-400">{message}</p>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex gap-2 justify-center">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="your@email.com"
-            required
-            className="border border-border rounded px-3 py-1.5 text-sm bg-background text-primary w-56 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <button
-            type="submit"
-            disabled={state === "loading"}
-            className="px-4 py-1.5 rounded text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
-          >
-            {state === "loading" ? "…" : "Subscribe"}
-          </button>
-        </form>
-      )}
-      {state === "error" && (
-        <p className="text-xs text-red-500">{message}</p>
-      )}
     </div>
   );
 }

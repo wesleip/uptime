@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { IconLayoutGrid, IconList, IconFilter, IconX, IconDeviceTv, IconStar, IconStarFilled } from "@tabler/icons-react";
+import { IconLayoutGrid, IconList, IconFilter, IconX, IconDeviceTv, IconStar, IconStarFilled, IconServer } from "@tabler/icons-react";
 import { useFavorites } from "../../hooks/useFavorites";
 import ServiceCard from "../../components/services/ServiceCard";
 import api from "../../services/api";
@@ -161,12 +161,12 @@ export default function Dashboard() {
 
       {/* METRIC CARDS */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <MetricCard icon={ActivityIcon} title="Avg Uptime" value={`${avgUptime.toFixed(1)}%`} color="text-success" />
-        <MetricCard icon={TotalServer} title="Total Services" value={total} color="text-secondary" />
-        <MetricCard icon={StatusUp} title="Healthy" value={online} color="text-success" />
-        <MetricCard icon={StatusDown} title="Incidents" value={offline} color="text-error" />
-        <MetricCard icon={StatusDegraded} title="Degraded" value={degraded} color="text-warning" />
-        <MetricCard icon={ServicePaused} title="Paused" value={paused} color="text-secondary-light" />
+        <MetricCard icon={ActivityIcon} title="Avg Uptime" value={loading ? null : `${avgUptime.toFixed(1)}%`} colorClass="text-success" bgClass="bg-success/10" />
+        <MetricCard icon={TotalServer} title="Total Services" value={loading ? null : total} colorClass="text-primary" bgClass="bg-primary/10" />
+        <MetricCard icon={StatusUp} title="Healthy" value={loading ? null : online} colorClass="text-success" bgClass="bg-success/10" />
+        <MetricCard icon={StatusDown} title="Incidents" value={loading ? null : offline} colorClass="text-error" bgClass="bg-error/10" highlight={!loading && offline > 0} />
+        <MetricCard icon={StatusDegraded} title="Degraded" value={loading ? null : degraded} colorClass="text-warning" bgClass="bg-warning/10" highlight={!loading && degraded > 0} />
+        <MetricCard icon={ServicePaused} title="Paused" value={loading ? null : paused} colorClass="text-secondary-light" bgClass="bg-neutral-light" />
       </div>
 
       {/* SERVICES */}
@@ -331,10 +331,52 @@ export default function Dashboard() {
         )}
 
         {loading ? (
-          <div className="text-center py-12 text-secondary-light text-sm">Loading services...</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="rounded-2xl border border-neutral-medium bg-surface p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="skeleton h-4 w-32" />
+                  <div className="skeleton h-2.5 w-2.5 rounded-full" />
+                </div>
+                <div className="skeleton h-5 w-20 rounded-full" />
+                <div className="space-y-1.5">
+                  <div className="skeleton h-3 w-full" />
+                  <div className="skeleton h-3 w-3/4" />
+                  <div className="skeleton h-3 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : filteredServices.length === 0 ? (
-          <div className="text-center py-12 text-secondary-light text-sm">
-            {services.length === 0 ? "No services registered yet" : "No services match the active filters"}
+          <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+            <div className="p-4 rounded-2xl bg-neutral-light">
+              <IconServer size={32} className="text-secondary-light" stroke={1.5} />
+            </div>
+            {services.length === 0 ? (
+              <>
+                <p className="text-base font-medium text-secondary">No services yet</p>
+                <p className="text-sm text-secondary-light max-w-xs">
+                  Add your first service to start monitoring endpoints and APIs.
+                </p>
+                <button
+                  onClick={() => window.location.assign("/list-services")}
+                  className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
+                >
+                  Add a service
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-base font-medium text-secondary">No matches</p>
+                <p className="text-sm text-secondary-light">No services match the active filters.</p>
+                <button
+                  onClick={clearFilters}
+                  className="px-4 py-2 rounded-lg border border-neutral-medium bg-surface text-secondary text-sm hover:bg-surface-hover transition-colors"
+                >
+                  Clear filters
+                </button>
+              </>
+            )}
           </div>
         ) : viewMode === "grid" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -464,20 +506,38 @@ function MetricCard({
   icon: Icon,
   title,
   value,
-  color,
+  colorClass,
+  bgClass,
+  highlight = false,
 }: {
   icon: any;
   title: string;
-  value: string | number;
-  color: string;
+  value: string | number | null;
+  colorClass: string;
+  bgClass: string;
+  highlight?: boolean;
 }) {
   return (
-    <div className="bg-surface border border-neutral-medium rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-secondary-light uppercase tracking-wide">{title}</p>
-        {Icon && <Icon className={`w-4 h-4 ${color}`} />}
+    <div className={`bg-surface border rounded-xl p-4 flex items-center gap-4 transition-all
+      ${highlight ? "border-current/30 shadow-sm" : "border-neutral-medium"}
+      ${highlight ? colorClass : ""}`}
+    >
+      <div className={`${bgClass} rounded-xl p-2.5 flex-shrink-0`}>
+        {Icon && <Icon className={`w-5 h-5 ${colorClass}`} />}
       </div>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+      <div className="min-w-0">
+        {value === null ? (
+          <>
+            <div className="skeleton h-7 w-16 mb-1" />
+            <div className="skeleton h-3 w-24" />
+          </>
+        ) : (
+          <>
+            <p className={`text-2xl font-bold leading-none ${colorClass}`}>{value}</p>
+            <p className="text-xs font-medium text-secondary-light mt-1 truncate">{title}</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

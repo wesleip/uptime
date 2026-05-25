@@ -1,5 +1,19 @@
+import { useLocation } from "react-router-dom";
 import { MenuIcon, BellIcon, SunIcon, MoonIcon } from "../icons/HeaderIcons";
 import { useTheme } from "../../contexts/ThemeContext";
+
+const PAGE_TITLES: Record<string, string> = {
+  "/dashboard":     "Dashboard",
+  "/list-services": "Services",
+  "/alerts":        "Alert Center",
+  "/list-users":    "Users",
+  "/analytics":     "Analytics",
+  "/audit-log":     "Audit Log",
+  "/status-pages":  "Status Pages",
+  "/escalation":    "Escalation",
+  "/locations":     "Locations",
+  "/settings":      "Settings",
+};
 
 interface Props {
   onMenuClick: () => void;
@@ -12,6 +26,11 @@ interface Props {
 
 export default function Header({ onMenuClick, onCollapseToggle, unreadCount, notifOpen, onBellClick }: Props) {
   const { dark, toggleTheme } = useTheme();
+  const location = useLocation();
+
+  const pageTitle = Object.entries(PAGE_TITLES).find(([prefix]) =>
+    location.pathname === prefix || location.pathname.startsWith(prefix + "/")
+  )?.[1];
 
   return (
     <header className="h-16 bg-surface/80 backdrop-blur-md border-b border-neutral-medium flex items-center justify-between px-4">
@@ -23,6 +42,9 @@ export default function Header({ onMenuClick, onCollapseToggle, unreadCount, not
         <button onClick={onCollapseToggle} className="hidden lg:block p-2 rounded-lg text-secondary-light hover:text-secondary hover:bg-neutral-light transition-colors">
           <MenuIcon />
         </button>
+        {pageTitle && (
+          <span className="hidden sm:block text-sm font-semibold text-secondary ml-1">{pageTitle}</span>
+        )}
       </div>
 
       {/* RIGHT */}

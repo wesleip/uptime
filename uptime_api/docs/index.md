@@ -80,6 +80,7 @@ Após login, você será direcionado ao **Dashboard**, que exibe o status de tod
 - **[Alertas e Notificações](alerts.md)** — regras de alerta, silenciamento, canais de notificação e políticas de escalonamento
 - **[API Keys](api-keys.md)** — autenticação para automação e CI/CD
 - **[Configurações](settings.md)** — parâmetros globais de monitoramento e notificação
+- **[Marca e aparência](branding.md)** — logo, nome e cor do produto
 - **[Analytics](analytics.md)** — métricas de uptime, latência e SLA
 - **[Status Pages](status-pages.md)** — páginas públicas de status por serviço
 - **[Referência da API](api.md)** — endpoints REST disponíveis

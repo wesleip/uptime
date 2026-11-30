@@ -128,7 +128,7 @@ export default function ManageGroupsModal({ isOpen, onClose, onGroupsChanged }: 
                 />
               ) : (
                 <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-neutral-medium bg-surface-hover/30">
-                  <span className="w-3 h-3 rounded-full flex-shrink-0 bg-white dark:bg-[#EC6608]" />
+                  <span className="w-3 h-3 rounded-full flex-shrink-0 bg-white dark:bg-primary" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-secondary truncate">{g.name}</p>
                     {g.description && <p className="text-xs text-secondary-light truncate">{g.description}</p>}

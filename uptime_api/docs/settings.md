@@ -10,6 +10,9 @@ A página **Settings** (`/settings`) está disponível para todos os usuários a
 |-------|-----------|
 | Dark mode | Alterna entre tema claro e escuro |
 
+A logo, o nome e a cor do produto são configurados fora da aplicação, em
+`frontend/public/brand/config.json` — veja [Marca e aparência](branding.md).
+
 ---
 
 ## Senha

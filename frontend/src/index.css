@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
+/* Cores da marca: sobrescritas em runtime por /brand/config.json
+   (--color-primary, --color-primary-dark, --color-primary-light). */
 @theme {
-  --color-primary: #EC6608;
-  --color-primary-dark: #C55507;
-  --color-primary-light: #F5A472;
+  --color-primary: #6366F1;
+  --color-primary-dark: #5154C6;
+  --color-primary-light: #9A9CF6;
 
   --color-background: #F0EFEE;
   --color-surface: #FFFFFF;

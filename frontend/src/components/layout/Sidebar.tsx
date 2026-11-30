@@ -1,8 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import LogoDark from "../../assets/logo_dark-mode.png";
-import LogoLight from "../../assets/logo_light-mode.png";
-import LogoIconImg from "../../assets/icon.png";
+import BrandLogo, { BrandMark } from "../brand/BrandLogo";
 import { ExitIcon } from "../icons/HeaderIcons";
 import {
   DashboardIcon,
@@ -126,8 +124,8 @@ export default function Sidebar({ collapsed = false, setMobileOpen }: SidebarPro
       {/* LOGO */}
       <div className="h-16 flex items-center justify-center border-b border-neutral-medium px-4 text-secondary">
         {collapsed
-          ? <img src={LogoIconImg} alt="Logo" className="h-8 w-auto" />
-          : <img src={dark ? LogoDark : LogoLight} alt="Logo" className="h-8 w-auto" />
+          ? <BrandMark size={32} />
+          : <BrandLogo size={30} />
         }
       </div>
 

@@ -1,6 +1,11 @@
 FROM python:3.13-slim
 WORKDIR /app
 
+# Corrige CVE-2026-124851 na libzstd1 (1.5.7+dfsg-1+deb13u1).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install poetry --no-cache-dir && \
     poetry config virtualenvs.create false
 

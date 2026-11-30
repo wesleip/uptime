@@ -121,6 +121,31 @@ Define multi-step escalation policies that automatically re-notify via additiona
 
 ---
 
+## Branding
+
+The project ships a neutral, generic logo and colour scheme. Anyone can
+rebrand it without forking by editing one file:
+
+```bash
+# frontend/public/brand/config.json
+{
+  "name": "Meu Monitor",
+  "primaryColor": "#0F766E",
+  "logo": "logo.svg",
+  "logoDark": "logo-dark.svg",
+  "icon": "icon.svg"
+}
+```
+
+`docker-compose.yml` mounts that directory into the frontend container, so
+editing the file and reloading the browser is enough — no rebuild, no database
+migration. Drop your image files next to `config.json` and reference them by
+name.
+
+Full reference: [Branding](uptime_api/docs/branding.md).
+
+---
+
 ## Environment Variables
 
 All variables are read from `uptime_api/.env` (copy from `.env.example`).

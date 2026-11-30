@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import LogoDark from "../../assets/logo_dark-mode.png";
-import LogoLight from "../../assets/logo_light-mode.png";
 import api from "../../services/api";
 import { useTheme } from "../../contexts/ThemeContext";
+import BrandLogo from "../../components/brand/BrandLogo";
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -20,7 +19,7 @@ function EyeIcon({ open }: { open: boolean }) {
 
 export default function Login() {
   const navigate = useNavigate();
-  const { dark, reloadTheme } = useTheme();
+  const { reloadTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -60,7 +59,9 @@ export default function Login() {
         {/* Card */}
         <div className="bg-surface border border-neutral-medium rounded-2xl shadow-xl shadow-black/5 p-8">
           <div className="text-center mb-8">
-            <img src={dark ? LogoDark : LogoLight} alt="Logo" className="h-14 mx-auto mb-6" />
+            <div className="flex justify-center mb-6">
+              <BrandLogo size={44} />
+            </div>
             <h1 className="text-2xl font-bold text-secondary">Welcome back</h1>
             <p className="text-sm text-secondary-light mt-1">Sign in to your account to continue</p>
           </div>

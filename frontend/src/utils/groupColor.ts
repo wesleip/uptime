@@ -1,5 +1,4 @@
 const GROUP_COLORS = [
-  "#EC6608", // primary
   "#6366f1", // indigo
   "#14b8a6", // teal
   "#8b5cf6", // violet

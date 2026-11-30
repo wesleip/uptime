@@ -15,8 +15,14 @@ npm run dev        # dev server em http://localhost:5173
 npm run dev        # Vite dev server com HMR
 npm run build      # TypeScript + Vite build de produção (output: dist/)
 npm run lint       # ESLint
+npm run test       # Testes unitários (node:test, sem dependências extras)
 npm run preview    # Preview do build de produção
 ```
+
+## Marca
+
+Logo, nome e cor do produto ficam em `public/brand/config.json` e são aplicados
+em runtime, sem rebuild. Veja `uptime_api/docs/branding.md`.
 
 ## Variável de ambiente
 
